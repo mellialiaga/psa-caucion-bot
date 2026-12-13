@@ -73,19 +73,23 @@ def label_days(label):
     return int(str(label).upper().rstrip("D"))
 
 
-def send_telegram(token, chat_id, text):
+def send_telegram(token, chat_id, text, reply_markup=None):
     if DRY_RUN:
-        log.info("[DRY_RUN] Telegram -> %s:\n%s", chat_id, text)
+        extra = f"\n[botones: {reply_markup}]" if reply_markup else ""
+        log.info("[DRY_RUN] Telegram -> %s:\n%s%s", chat_id, text, extra)
         return True
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
     try:
         r = requests.post(
             f"https://api.telegram.org/bot{token}/sendMessage",
-            json={
-                "chat_id": chat_id,
-                "text": text,
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            },
+            json=payload,
             timeout=15,
         )
         if r.status_code != 200:
@@ -93,4 +97,19 @@ def send_telegram(token, chat_id, text):
         return r.status_code == 200
     except Exception as e:
         log.warning("Telegram exception: %s", e)
+        return False
+
+
+def telegram_call(token, method, payload):
+    """Llamada genérica a la API de Telegram; los errores sólo se registran."""
+    if DRY_RUN:
+        log.info("[DRY_RUN] Telegram %s: %s", method, payload)
+        return True
+    try:
+        r = requests.post(f"https://api.telegram.org/bot{token}/{method}", json=payload, timeout=15)
+        if r.status_code != 200:
+            log.info("Telegram %s %s: %s", method, r.status_code, r.text[:200])
+        return r.status_code == 200
+    except Exception as e:
+        log.info("Telegram %s exception: %s", method, e)
         return False

@@ -311,7 +311,7 @@
       hovermode: "x unified",
     }, extra || {});
 
-    function plotRates(seriesByTerm, terms, thresholds) {
+    function plotRates(seriesByTerm, terms, thresholds, adaptiveBands) {
       const traces = terms.map(t => ({
         x: (seriesByTerm[t] || []).map(p => p.t),
         y: (seriesByTerm[t] || []).map(p => p.v),
@@ -332,6 +332,14 @@
       terms.forEach(t => {
         addThr(t, thresholds?.sube?.[t], "sube");
         addThr(t, thresholds?.baja?.[t], "baja");
+        const ad = adaptiveBands?.[t];
+        if (ad && ad.low != null && terms.length === 1) {
+          // Con un solo plazo visible, se sombrea su rango "normal" de este horario.
+          shapes.push({ type: "rect", xref: "paper", x0: 0, x1: 1, y0: ad.low, y1: ad.high,
+            fillcolor: "rgba(232,238,252,.06)", line: { width: 0 } });
+          annotations.push({ xref: "paper", x: 0, y: ad.high, xanchor: "left", yanchor: "bottom",
+            text: "rango normal ahora", showarrow: false, font: { size: 10, color: "rgba(232,238,252,.55)" } });
+        }
       });
 
       Plotly.newPlot("chartRates", traces, baseLayout({ shapes, annotations }),
@@ -483,7 +491,15 @@
         const parts = [];
         if (thr.sube?.[t] != null) parts.push(`avisa ≥ ${fmtPct(thr.sube[t])}`);
         if (thr.baja?.[t] != null) parts.push(`avisa ≤ ${fmtPct(thr.baja[t])}`);
-        return parts.length ? parts.join(" · ") : "Sin umbral de alerta";
+        if (parts.length) return "Umbral fijo: " + parts.join(" · ");
+        const ad = payload.adaptive?.bands?.[t];
+        if (ad && ad.low != null) {
+          const fb = payload.adaptive?.feedback?.[t];
+          const fbTxt = fb ? ` · 👍 ${fb.up || 0} / 🔕 ${fb.down || 0}` : "";
+          return `Normal a las ${payload.adaptive.hour} hs: ${fmtPct(ad.low)} – ${fmtPct(ad.high)} (k=${Number(ad.k).toFixed(2)})${fbTxt}`;
+        }
+        if (ad) return `Umbral adaptativo: juntando historial (${ad.n || 0} lecturas)`;
+        return "Sin umbral de alerta";
       };
 
       document.getElementById("kpi1d").textContent = fmtPct(lastOf("1D"));
@@ -492,7 +508,7 @@
       document.getElementById("kpiSpread").textContent = (k.spread_7d_1d == null) ? "—" : `${Number(k.spread_7d_1d).toFixed(2)} pts`;
 
       document.getElementById("kpi1dHint").innerHTML =
-        `P40 ${fmtPct(pctls.p40)} · P60 ${fmtPct(pctls.p60)} · P75 ${fmtPct(pctls.p75)}`;
+        `P40 ${fmtPct(pctls.p40)} · P60 ${fmtPct(pctls.p60)} · P75 ${fmtPct(pctls.p75)}<br>${thrHint("1D")}`;
 
       document.getElementById("kpi7dHint").textContent = thrHint("7D");
       document.getElementById("kpi30dHint").textContent = thrHint("30D");
@@ -521,7 +537,7 @@
         terms.forEach(t => filtered[t] = filterByDays(series[t] || [], days));
         const sp = filterByDays(series["spread_7d_1d"] || [], days);
 
-        plotRates(filtered, visible, thr);
+        plotRates(filtered, visible, thr, payload.adaptive?.bands);
         plotSpread(sp);
         plotAggregates(payload.aggregates, aggPeriod, visible);
 

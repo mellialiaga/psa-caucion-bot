@@ -90,14 +90,20 @@ def main():
     fake_history(ca.HISTORY_CSV, end)
 
     sent = []
-    ca.send_telegram = lambda token, chat, text: sent.append((chat, text)) or True
+    def fake_send(token, chat, text, reply_markup=None):
+        if reply_markup:
+            botones = " | ".join(b["text"] for fila in reply_markup["inline_keyboard"] for b in fila)
+            text += f"\n[botones: {botones}]"
+        sent.append((chat, text))
+        return True
+    ca.send_telegram = fake_send
     comparacion.requests.get = fake_get
 
     def run(at_ar, rates, updates):
         ca.now_ar = lambda: at_ar
         ca.now_utc_iso = lambda: at_ar.astimezone(timezone.utc).replace(microsecond=0).isoformat()
         ca.read_market = lambda: (rates, "ok")
-        pending = list(updates)
+        pending = list(updates() if callable(updates) else updates)
 
         def fetch(token, offset=None, get=None):
             out_ = [u for u in pending if offset is None or u["update_id"] >= offset]
@@ -111,13 +117,23 @@ def main():
             print(f"\n--- a {chat} ---\n{text}")
 
     ts = int(end.timestamp())
-    run(end, {"1D": 28.4, "7D": 27.9, "30D": 29.1}, [
+    run(end, {"1D": 33.0, "7D": 27.9, "30D": 34.5}, [
         {"update_id": 1, "message": {"chat": {"id": 111}, "text": "/tasa", "date": ts - 120}},
         {"update_id": 2, "message": {"chat": {"id": 111}, "text": "/umbral 7D baja 26", "date": ts - 60}},
-        {"update_id": 3, "message": {"chat": {"id": 222}, "text": "/tasa", "date": ts - 30}},
+        {"update_id": 3, "message": {"chat": {"id": 111}, "text": "/sensibilidad", "date": ts - 50}},
+        {"update_id": 30, "message": {"chat": {"id": 222}, "text": "/tasa", "date": ts - 30}},
         {"update_id": 4, "message": {"chat": {"id": 111}, "text": "/comparar", "date": ts - 10}},
     ])
-    run(end.replace(hour=17, minute=5), {"1D": 27.6, "7D": 25.8, "30D": 28.7}, [])
+    def feedback_on_last_alert():
+        st = ca.load_json(ca.STATE_FILE, {}) or {}
+        last = (st.get("alerts_log") or [{}])[-1]
+        if not last.get("id"):
+            return []
+        return [{"update_id": 40, "callback_query": {
+            "id": "cb-1", "data": f"fb:{last['id']}:down",
+            "message": {"message_id": 900, "chat": {"id": 111}}}}]
+
+    run(end.replace(hour=17, minute=5), {"1D": 27.6, "7D": 25.8, "30D": 28.7}, feedback_on_last_alert)
 
     os.makedirs(out, exist_ok=True)
     shutil.copy(os.path.join(REPO, "docs", "index.html"), os.path.join(out, "index.html"))

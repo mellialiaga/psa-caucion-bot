@@ -123,7 +123,11 @@ def format_threshold_alert(events, capital=None):
     return "\n".join(lines)
 
 
-def describe_thresholds(above, below, terms):
+def muted_terms(state):
+    return {t for t, ov in (state.get("threshold_overrides") or {}).items() if ov.get("off")}
+
+
+def describe_thresholds(above, below, terms, muted=(), adaptive=True):
     lines = ["<b>Umbrales de alerta</b>"]
     for t in terms:
         a = above.get(t)
@@ -133,13 +137,20 @@ def describe_thresholds(above, below, terms):
             parts.append(f"sube a {fmt_pct(a)}")
         if b is not None:
             parts.append(f"baja a {fmt_pct(b)}")
-        lines.append(f"{t}: " + (" · ".join(parts) if parts else "sin umbral"))
+        if t in muted:
+            desc = "apagado"
+        elif parts:
+            desc = "fijo, " + " · ".join(parts)
+        else:
+            desc = "adaptativo (avisa si sale de lo normal)" if adaptive else "sin umbral"
+        lines.append(f"{t}: {desc}")
     lines += [
         "",
         "Para cambiar:",
-        "/umbral 1D 30  (avisa si 1D llega a 30%)",
-        "/umbral 7D baja 25  (avisa si 7D cae a 25%)",
-        "/umbral 30D off  (apaga 30D)",
-        "/umbral reset  (vuelve a los valores de fábrica)",
+        "/umbral 1D 30  (umbral fijo: avisa si 1D llega a 30%)",
+        "/umbral 7D baja 25  (umbral fijo: avisa si 7D cae a 25%)",
+        "/umbral 30D auto  (vuelve al adaptativo)",
+        "/umbral 30D off  (apaga los avisos de 30D)",
+        "/umbral reset  (todos vuelven a los valores de inicio)",
     ]
     return "\n".join(lines)

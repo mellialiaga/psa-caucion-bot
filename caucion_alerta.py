@@ -28,6 +28,7 @@ from typing import Optional
 import requests
 import urllib3
 
+import adaptativo
 import agregados
 import comandos
 import comparacion
@@ -39,6 +40,7 @@ from comun import (
     now_ar,
     now_utc_iso,
     send_telegram,
+    telegram_call,
     term_label,
     write_json,
 )
@@ -103,8 +105,11 @@ SPREAD_ALERT_MIN         = float(os.getenv("SPREAD_ALERT_MIN", "0.50"))
 NOTIFY_ON_BAND_CHANGE    = os.getenv("NOTIFY_ON_BAND_CHANGE_ONLY", "1") == "1"
 DEDUP_MINUTES            = int(os.getenv("DEDUP_MINUTES", "30"))
 
-# Alertas por umbral (TNA %). Se pueden cambiar desde Telegram con /umbral.
-ALERT_ABOVE  = umbrales.parse_threshold_env(os.getenv("ALERT_ABOVE", "1D=28,7D=28,30D=28"))
+# Alertas por umbral fijo (TNA %). Por defecto no hay ninguno y se usan los
+# umbrales adaptativos (adaptativo.py). Un plazo con umbral fijo, por variable
+# o por /umbral, deja de usar el adaptativo.
+ADAPTIVE_ENABLED = os.getenv("ADAPTIVE_ENABLED", "1") == "1"
+ALERT_ABOVE  = umbrales.parse_threshold_env(os.getenv("ALERT_ABOVE", ""))
 ALERT_BELOW  = umbrales.parse_threshold_env(os.getenv("ALERT_BELOW", ""))
 ALERT_HYSTERESIS = float(os.getenv("ALERT_HYSTERESIS", "0.5"))
 
@@ -534,12 +539,12 @@ def should_notify(band_1d, state):
     return False, "sin cambio de banda"
 
 
-def broadcast(users, text_for_user):
+def broadcast(users, text_for_user, reply_markup=None):
     for user in users:
         chat_id = str(user.get("chat_id", ""))
         if not chat_id:
             continue
-        ok = send_telegram(TG_BOT_TOKEN, chat_id, text_for_user(user))
+        ok = send_telegram(TG_BOT_TOKEN, chat_id, text_for_user(user), reply_markup)
         log.info("Telegram -> %s: %s", user.get("name", chat_id), "OK" if ok else "FAIL")
 
 
@@ -638,19 +643,34 @@ def main():
             if band_1d in ("BAJA", "ACEPTABLE", "BUENA", "EXCELENTE") and (notify or not state.get("last_band")):
                 state["last_band"] = band_1d
 
-            # 3) Alertas por umbral.
+            # 3) Alertas por umbral fijo (sólo plazos con umbral fijo).
             above, below = umbrales.effective_thresholds(ALERT_ABOVE, ALERT_BELOW, state)
             events, state["threshold_alerts"] = umbrales.check_thresholds(
                 rates, above, below, state.get("threshold_alerts", {}), ALERT_HYSTERESIS)
-            log.info("Alertas por umbral: %d", len(events))
+            log.info("Alertas por umbral fijo: %d", len(events))
             if events:
                 broadcast(users, lambda u: umbrales.format_threshold_alert(events, u.get("capital")))
+
+            # 4) Alertas adaptativas, con botones para aprender de tus respuestas.
+            if ADAPTIVE_ENABLED:
+                fixed = set(above) | set(below)
+                muted = umbrales.muted_terms(state)
+                ad_terms = [t for t in TERMS if t not in fixed and t not in muted]
+                ad_events, state["adaptive_alerts"], _ = adaptativo.check_adaptive(
+                    rates, all_rows, ad_terms, state, now_ar())
+                log.info("Alertas adaptativas: %d", len(ad_events))
+                if ad_events:
+                    alert_id = adaptativo.new_alert_id()
+                    adaptativo.log_alert(state, alert_id, ad_events, now_iso)
+                    broadcast(users,
+                              lambda u: adaptativo.format_adaptive_alert(ad_events, u.get("capital")),
+                              adaptativo.feedback_keyboard(alert_id))
 
             state.update({"last_seen_at": now_iso})
             for t in TERMS:
                 state[f"last_{t.lower()}"] = rates.get(t)
 
-        # 4) Resumen diario al cierre.
+        # 5) Resumen diario al cierre.
         if DAILY_SUMMARY and resumen.summary_due(now_ar(), state, SUMMARY_AFTER_AR):
             text = today_summary_text(all_rows, cmp)
             if text:
@@ -664,6 +684,15 @@ def main():
 
     above, below = umbrales.effective_thresholds(ALERT_ABOVE, ALERT_BELOW, state)
     payload["thresholds"] = {"sube": above, "baja": below}
+    if ADAPTIVE_ENABLED:
+        _, _, ad_bands = adaptativo.check_adaptive(known_rates, all_rows, TERMS, state, now_ar(), set())
+        fixed = set(above) | set(below) | umbrales.muted_terms(state)
+        payload["adaptive"] = {
+            "bands": {t: b for t, b in ad_bands.items() if t not in fixed},
+            "window_days": adaptativo.ADAPT_WINDOW_DAYS,
+            "hour": now_ar().hour,
+            "feedback": state.get("feedback_stats", {}),
+        }
     write_json(DASHBOARD_JSON, payload)
     log.info("Dashboard escrito -> %s", DASHBOARD_JSON)
 
@@ -687,9 +716,27 @@ def process_commands(state, users, rates, band_1d, rows, cmp):
             return err
         above, below = umbrales.effective_thresholds(ALERT_ABOVE, ALERT_BELOW, state)
         prefix = "Listo, umbral actualizado.\n\n" if changed else ""
-        return prefix + umbrales.describe_thresholds(above, below, TERMS)
+        return prefix + umbrales.describe_thresholds(
+            above, below, TERMS, umbrales.muted_terms(state), ADAPTIVE_ENABLED)
+
+    def fixed_terms():
+        above, below = umbrales.effective_thresholds(ALERT_ABOVE, ALERT_BELOW, state)
+        return set(above) | set(below)
+
+    def h_feedback(value):
+        return lambda a: adaptativo.apply_feedback(state, None, value, fixed_terms())
+
+    def h_sens(args):
+        if args and args[0].lower() == "reset":
+            state["sensitivity"] = {}
+            return "Listo, sensibilidad de vuelta al inicio.\n\n" + adaptativo.describe_sensitivity(state, TERMS, fixed_terms())
+        return adaptativo.describe_sensitivity(state, TERMS, fixed_terms())
 
     handlers = {
+        "ruido": h_feedback("down"),
+        "sirvio": h_feedback("up"),
+        "sirvió": h_feedback("up"),
+        "sensibilidad": h_sens,
         "tasa": lambda a: comandos.format_tasa(rates, band_1d, now_ar().strftime("%H:%M")),
         "resumen": lambda a: today_summary_text(rows, cmp) or "Todavía no hay datos de hoy.",
         "comparar": lambda a: comparacion.format_comparison(cmp),
@@ -703,6 +750,18 @@ def process_commands(state, users, rates, band_1d, rows, cmp):
     for chat_id, text in replies:
         ok = send_telegram(TG_BOT_TOKEN, chat_id, text)
         log.info("Respuesta a comando -> %s: %s", chat_id, "OK" if ok else "FAIL")
+
+    # Botones "Me sirvió" / "Fue ruido" de los avisos.
+    for fb in comandos.extract_feedback(updates, allowed):
+        text = adaptativo.apply_feedback(state, fb["alert_id"], fb["value"], fixed_terms())
+        label = "✓ Te sirvió" if fb["value"] == "up" else "✓ Marcado como ruido"
+        telegram_call(TG_BOT_TOKEN, "answerCallbackQuery", {"callback_query_id": fb["callback_id"], "text": "Anotado"})
+        if fb.get("message_id"):
+            telegram_call(TG_BOT_TOKEN, "editMessageReplyMarkup", {
+                "chat_id": fb["chat_id"], "message_id": fb["message_id"],
+                "reply_markup": adaptativo.done_keyboard(label)})
+        send_telegram(TG_BOT_TOKEN, fb["chat_id"], text)
+        log.info("Feedback %s sobre aviso %s", fb["value"], fb["alert_id"])
     if next_offset is not None:
         state["tg_update_offset"] = next_offset
         # Confirma a Telegram que ya se leyeron, por si el commit del estado falla.

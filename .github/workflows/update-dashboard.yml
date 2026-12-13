@@ -53,10 +53,18 @@ jobs:
           DEDUP_MINUTES: "30"
           PCTL_WINDOW_DAYS: "60"
           LOOKBACK_DAYS: "180"
-          # Plazos seguidos (en días) y alertas por umbral (TNA %).
-          # Los umbrales también se cambian desde Telegram con /umbral.
+          # Plazos seguidos (en días).
           TERMS: "1,7,30"
-          ALERT_ABOVE: "1D=28,7D=28,30D=28"
+          # Umbrales adaptativos: avisa cuando la tasa sale de lo normal de las
+          # últimas semanas para ese plazo y ese horario. Aprende de los botones
+          # "Me sirvió" / "Fue ruido".
+          ADAPTIVE_ENABLED: "1"
+          ADAPT_WINDOW_DAYS: "28"
+          ADAPT_K: "2.0"
+          ADAPT_DIRECTIONS: "sube,baja"
+          # Umbrales fijos (TNA %), opcionales. Un plazo con umbral fijo deja de
+          # usar el adaptativo. También se cambian desde Telegram con /umbral.
+          ALERT_ABOVE: ""
           ALERT_BELOW: ""
           ALERT_HYSTERESIS: "0.5"
           # Resumen diario: se manda en la primera corrida desde esta hora AR.

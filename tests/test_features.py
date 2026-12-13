@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import adaptativo  # noqa: E402
 import agregados  # noqa: E402
 import caucion_alerta as ca  # noqa: E402
 import comandos  # noqa: E402
@@ -87,7 +88,9 @@ class TestComandos(unittest.TestCase):
         self.assertEqual(comandos.apply_umbral(["7D", "baja", "25,5"], st, terms), (True, None))
         self.assertEqual(comandos.apply_umbral(["30", "off"], st, terms), (True, None))
         self.assertEqual(st["threshold_overrides"],
-                         {"1D": {"sube": 30.0}, "7D": {"baja": 25.5}, "30D": {"sube": None, "baja": None}})
+                         {"1D": {"sube": 30.0}, "7D": {"baja": 25.5}, "30D": {"sube": None, "baja": None, "off": True}})
+        self.assertEqual(comandos.apply_umbral(["30D", "auto"], st, terms), (True, None))
+        self.assertEqual(st["threshold_overrides"]["30D"], {"sube": None, "baja": None})
         changed, err = comandos.apply_umbral(["90D", "30"], st, terms)
         self.assertFalse(changed)
         self.assertIn("No conozco", err)
@@ -200,6 +203,89 @@ class TestAgregados(unittest.TestCase):
         m = agregados.aggregate(rows, "1D", "month")
         self.assertEqual([x["period"] for x in m], ["2026-11", "2026-12"])
         self.assertEqual(m[0]["n"], 1)
+
+
+def history(days=30, base=25.0, wiggle=0.6, hours=(11, 12, 13, 14, 15, 16), term="1D",
+            end=datetime(2026, 12, 14, 0, 0, tzinfo=AR_TZ)):
+    rows = []
+    for i in range(days, 0, -1):
+        d = end - timedelta(days=i)
+        if d.weekday() >= 5:
+            continue
+        for j, h in enumerate(hours):
+            v = base + (wiggle if (i + j) % 2 else -wiggle)
+            rows.append(row(d.replace(hour=h).astimezone(timezone.utc), term, v))
+    return rows
+
+
+class TestAdaptativo(unittest.TestCase):
+    NOW = datetime(2026, 12, 14, 14, 10, tzinfo=AR_TZ)
+
+    def test_normal_stats_uses_same_hours_and_excludes_today(self):
+        rows = history()
+        rows.append(row(self.NOW.astimezone(timezone.utc), "1D", 40.0))   # hoy: no cuenta
+        st = adaptativo.normal_stats(rows, "1D", self.NOW)
+        self.assertAlmostEqual(st["mean"], 25.0, delta=0.2)
+        self.assertGreater(st["n"], 15)
+        self.assertLess(st["n"], len(rows))            # sólo 13 a 15 hs
+
+    def test_min_points(self):
+        st = adaptativo.normal_stats(history(days=3), "1D", self.NOW)
+        self.assertNotIn("mean", st)
+
+    def test_alert_once_and_rearm(self):
+        rows, state = history(), {}
+        ev, state["adaptive_alerts"], b = adaptativo.check_adaptive({"1D": 25.3}, rows, ["1D"], state, self.NOW)
+        self.assertEqual(ev, [])
+        self.assertLess(b["1D"]["low"], 25.0)
+        ev, state["adaptive_alerts"], _ = adaptativo.check_adaptive({"1D": 28.0}, rows, ["1D"], state, self.NOW)
+        self.assertEqual([(e["term"], e["kind"]) for e in ev], [("1D", "sube")])
+        ev, state["adaptive_alerts"], _ = adaptativo.check_adaptive({"1D": 28.5}, rows, ["1D"], state, self.NOW)
+        self.assertEqual(ev, [])                       # no repite
+        ev, state["adaptive_alerts"], _ = adaptativo.check_adaptive({"1D": 25.0}, rows, ["1D"], state, self.NOW)
+        ev, state["adaptive_alerts"], _ = adaptativo.check_adaptive({"1D": 28.0}, rows, ["1D"], state, self.NOW)
+        self.assertEqual(len(ev), 1)                   # volvió a lo normal y salió otra vez
+        ev, state["adaptive_alerts"], _ = adaptativo.check_adaptive({"1D": 21.0}, rows, ["1D"], state, self.NOW)
+        self.assertEqual([e["kind"] for e in ev], ["baja"])
+
+    def test_feedback_changes_sensitivity(self):
+        rows, state = history(), {}
+        adaptativo.log_alert(state, "a1", [{"term": "1D", "mode": "adaptativo"}], "2026-12-14T17:10:00+00:00")
+        msg = adaptativo.apply_feedback(state, "a1", "down")
+        self.assertIn("fue ruido", msg)
+        self.assertEqual(state["sensitivity"]["1D"], adaptativo.ADAPT_K + adaptativo.FEEDBACK_NOISE_STEP)
+        self.assertIn("ya estaba marcado", adaptativo.apply_feedback(state, "a1", "up"))
+        # Con más desvíos, una tasa que antes avisaba ya no avisa.
+        st = adaptativo.normal_stats(rows, "1D", self.NOW)
+        between = st["mean"] + (adaptativo.ADAPT_K + 0.1) * st["std"]
+        ev, _, _ = adaptativo.check_adaptive({"1D": between}, rows, ["1D"], state, self.NOW)
+        self.assertEqual(ev, [])
+        ev, _, _ = adaptativo.check_adaptive({"1D": between}, rows, ["1D"], {}, self.NOW)
+        self.assertEqual(len(ev), 1)
+        # "Me sirvió" sobre la última alerta baja k, con piso.
+        adaptativo.log_alert(state, "a2", [{"term": "1D", "mode": "adaptativo"}], "x")
+        adaptativo.apply_feedback(state, None, "up")
+        self.assertAlmostEqual(state["sensitivity"]["1D"], 2.15)
+        for i in range(30):
+            adaptativo.log_alert(state, f"b{i}", [{"term": "1D"}], "x")
+            adaptativo.apply_feedback(state, None, "up")
+        self.assertEqual(state["sensitivity"]["1D"], adaptativo.ADAPT_K_MIN)
+        self.assertLessEqual(len(state["alerts_log"]), adaptativo.ALERT_LOG_MAX)
+
+    def test_extract_feedback(self):
+        upd = [
+            {"update_id": 5, "callback_query": {"id": "cb1", "data": "fb:a1:down",
+                                                "message": {"message_id": 77, "chat": {"id": 111}}}},
+            {"update_id": 6, "callback_query": {"id": "cb2", "data": "fb:a1:down",
+                                                "message": {"message_id": 78, "chat": {"id": 999}}}},
+            {"update_id": 7, "callback_query": {"id": "cb3", "data": "fb:done",
+                                                "message": {"message_id": 79, "chat": {"id": 111}}}},
+        ]
+        fb = comandos.extract_feedback(upd, ["111"])
+        self.assertEqual(fb, [{"chat_id": "111", "message_id": 77, "callback_id": "cb1",
+                               "alert_id": "a1", "value": "down"}])
+        replies, off = comandos.handle_updates(upd, ["111"], {})
+        self.assertEqual((replies, off), ([], 8))
 
 
 if __name__ == "__main__":

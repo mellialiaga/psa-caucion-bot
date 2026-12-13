@@ -25,7 +25,9 @@ HELP_TEXT = (
     "/tasa – tasas actuales de cada plazo\n"
     "/resumen – cómo viene el día contra ayer\n"
     "/comparar – caución vs plazo fijo e inflación\n"
-    "/umbral – ver o cambiar los umbrales de alerta\n"
+    "/umbral – ver o cambiar los umbrales fijos de alerta\n"
+    "/sensibilidad – cuánto se tiene que alejar la tasa de lo normal para avisar\n"
+    "/ruido y /sirvio – tu opinión sobre el último aviso\n"
     "/ayuda – esta ayuda\n\n"
     "Contesto en la próxima corrida (cada 10 min, lun–vie de 11 a 17 hs)."
 )
@@ -33,7 +35,7 @@ HELP_TEXT = (
 
 def fetch_updates(token, offset=None, get=None):
     get = get or requests.get
-    params = {"timeout": 0, "allowed_updates": '["message"]'}
+    params = {"timeout": 0, "allowed_updates": '["message","callback_query"]'}
     if offset is not None:
         params["offset"] = offset
     try:
@@ -81,6 +83,9 @@ def apply_umbral(args, state, terms):
         return False, "Falta el valor. Ejemplo: /umbral 1D 30"
 
     if rest[0] in ("off", "apagar", "no"):
+        ov[term] = {"sube": None, "baja": None, "off": True}
+        return True, None
+    if rest[0] in ("auto", "adaptativo"):
         ov[term] = {"sube": None, "baja": None}
         return True, None
 
@@ -109,6 +114,34 @@ def format_tasa(rates, band_1d=None, hora=None):
         extra = f"  [{band_1d}]" if t == "1D" and band_1d and v is not None else ""
         lines.append(f"<b>{t}:</b> {fmt_pct(v)}{extra}")
     return "\n".join(lines)
+
+
+def extract_feedback(updates, allowed_chat_ids):
+    """
+    Respuestas a los botones "Me sirvió" / "Fue ruido".
+    Devuelve [{"chat_id", "message_id", "callback_id", "alert_id", "value"}].
+    """
+    allowed = {str(c) for c in allowed_chat_ids if c}
+    out = []
+    for upd in updates:
+        cq = upd.get("callback_query")
+        if not cq:
+            continue
+        msg = cq.get("message") or {}
+        chat_id = str((msg.get("chat") or {}).get("id", ""))
+        if chat_id not in allowed:
+            continue
+        parts = str(cq.get("data", "")).split(":")
+        if len(parts) != 3 or parts[0] != "fb" or parts[2] not in ("up", "down"):
+            continue
+        out.append({
+            "chat_id": chat_id,
+            "message_id": msg.get("message_id"),
+            "callback_id": cq.get("id"),
+            "alert_id": parts[1],
+            "value": parts[2],
+        })
+    return out
 
 
 def handle_updates(updates, allowed_chat_ids, handlers, now=None):

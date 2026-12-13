@@ -25,21 +25,37 @@ Cada 10 minutos, de lunes a viernes entre las 11:00 y las 17:50 hs de Argentina,
 
 | Aviso | Cuándo llega |
 |---|---|
-| **Alerta por umbral** | Cuando la TNA de un plazo llega al valor que elegiste (por defecto 28 % en 1D, 7D y 30D) o cae por debajo de otro, si lo configuraste. Avisa una vez por cruce y no repite hasta que la tasa se aleja 0,5 pts del umbral. |
+| **Tasa fuera de lo normal** | Cuando la TNA de un plazo se aleja de lo normal de las últimas 4 semanas para ese plazo y ese horario. Es el aviso por defecto. Trae los botones **👍 Me sirvió** y **🔕 Fue ruido**, y el bot aprende de lo que marcás. |
+| **Umbral fijo** | Opcional. Cuando la TNA de un plazo llega a un valor que elegiste o cae por debajo de otro. Un plazo con umbral fijo deja de usar el aviso adaptativo. Avisa una vez por cruce y no repite hasta que la tasa se aleja 0,5 pts del umbral. |
 | **Resumen diario** | En la primera corrida desde las 17:00 de cada día hábil: cierre de cada plazo, rango del día, variación contra el día hábil anterior y comparación con plazo fijo. |
 | **Cambio de banda** | Cuando la tasa de 1D cambia de banda según los percentiles de los últimos 60 días: `BAJA` (< p40), `ACEPTABLE`, `BUENA` (≥ p60), `EXCELENTE` (≥ p75). Hace falta un mínimo de 20 lecturas para calcularlas. |
 
-Ejemplo de alerta por umbral:
+Ejemplo de aviso de tasa fuera de lo normal:
 
 ```
-PSA Caucion Bot · Alerta de tasa
+PSA Caucion Bot · Tasa fuera de lo normal
 Hora: 14:00 hs AR
 
-📈 1D llegó a 28.40% TNA (tu umbral: 28.00% o más)
-📈 30D llegó a 29.10% TNA (tu umbral: 28.00% o más)
+📈 1D está en 33.00% TNA, por encima de lo normal para las 14 hs
+     normal: 24.70% – 28.89% (promedio 26.80%)
 
-Cambialo con /umbral
+¿Te sirvió este aviso? Tu respuesta ajusta cuánto aviso.
+[ 👍 Me sirvió ] [ 🔕 Fue ruido ]
 ```
+
+### Cómo aprende
+
+**Lo normal se ajusta solo.** Para cada plazo, el bot mira las lecturas de los últimos 28 días en la misma franja horaria (la hora actual, una antes y una después), sin contar el día de hoy. Con eso calcula el promedio y el desvío, y avisa cuando la tasa se aleja más de *k* desvíos, para arriba o para abajo. Hace falta un mínimo de 15 lecturas en esa franja; hasta tenerlas, ese plazo no avisa.
+
+**Aprende de tus respuestas.** *k* es la sensibilidad de cada plazo y arranca en 2:
+
+- **🔕 Fue ruido** sube *k* en 0,25, así que avisa menos.
+- **👍 Me sirvió** baja *k* en 0,1, así que avisa un poco más.
+- *k* queda siempre entre 1,25 y 4. Cada aviso cuenta una sola vez.
+
+Los botones se procesan en la corrida siguiente, igual que los comandos: el botón cambia a "✓ Anotado" y el bot te contesta con la sensibilidad nueva. También podés usar `/ruido` o `/sirvio` sobre el último aviso.
+
+La sensibilidad y el registro de tus respuestas se guardan en `docs/data/state.json`, dentro del repo.
 
 Ejemplo de resumen diario:
 
@@ -64,11 +80,15 @@ Inflación estimada: 2.20% mensual (dato 10/2026)
 | `/tasa` | Tasas actuales de 1D, 7D y 30D, con la banda de 1D |
 | `/resumen` | Cómo viene el día contra el día hábil anterior |
 | `/comparar` | Caución contra plazo fijo e inflación, con el rendimiento real |
-| `/umbral` | Muestra los umbrales actuales |
-| `/umbral 1D 30` | Avisa cuando 1D llegue a 30 % o más |
-| `/umbral 7D baja 25` | Avisa cuando 7D caiga a 25 % o menos |
-| `/umbral 30D off` | Apaga los avisos de 30D |
-| `/umbral reset` | Vuelve a los umbrales configurados en el workflow |
+| `/umbral` | Muestra qué tipo de aviso usa cada plazo |
+| `/umbral 1D 30` | Umbral fijo: avisa cuando 1D llegue a 30 % o más |
+| `/umbral 7D baja 25` | Umbral fijo: avisa cuando 7D caiga a 25 % o menos |
+| `/umbral 30D auto` | 30D vuelve al aviso adaptativo |
+| `/umbral 30D off` | Apaga todos los avisos de 30D |
+| `/umbral reset` | Todos los plazos vuelven a lo configurado en el workflow |
+| `/sensibilidad` | Cuántos desvíos usa cada plazo y cuántas veces marcaste 👍 y 🔕 |
+| `/sensibilidad reset` | Vuelve la sensibilidad al valor inicial |
+| `/ruido`, `/sirvio` | Tu opinión sobre el último aviso, igual que los botones |
 | `/ayuda` | Lista de comandos |
 
 **Los comandos no se contestan al instante.** El bot no tiene un servidor prendido todo el tiempo: lee los mensajes pendientes en cada corrida programada y los contesta ahí. La respuesta llega en hasta 10 minutos y sólo en el horario de mercado. Telegram guarda los mensajes pendientes 24 horas, así que un comando mandado el fin de semana se pierde. Para respuestas inmediatas haría falta un servidor con webhook, por ejemplo una función gratuita en Vercel o Cloudflare.
@@ -88,8 +108,8 @@ Los datos se bajan una vez por día y se guardan en `docs/data/benchmarks.json`.
 
 La página en GitHub Pages muestra:
 
-- La TNA actual de 1D, 7D y 30D, la banda de 1D y los umbrales de alerta.
-- El histórico de cada plazo, con los umbrales dibujados como líneas punteadas.
+- La TNA actual de 1D, 7D y 30D, la banda de 1D y, para cada plazo, su rango normal en este horario o su umbral fijo, con la cantidad de 👍 y 🔕.
+- El histórico de cada plazo, con los umbrales fijos como líneas punteadas. Si filtrás un solo plazo, se sombrea su rango normal.
 - El spread entre 7D y 1D.
 - La evolución **por semana y por mes**: promedio, mínimo, máximo y cierre de cada período.
 - La distribución de 1D en los últimos 60 días con los percentiles p40, p60 y p75.
@@ -157,8 +177,18 @@ Todo se cambia en el bloque `env` del paso **Run bot** de `.github/workflows/upd
 
 | Variable | Valor actual | Qué hace |
 |---|---|---|
-| `ALERT_ABOVE` | `1D=28,7D=28,30D=28` | Avisa cuando la TNA del plazo llega a ese valor o más |
-| `ALERT_BELOW` | *(vacío)* | Avisa cuando la TNA cae a ese valor o menos, ej. `7D=24,30D=25` |
+| `ADAPTIVE_ENABLED` | `1` | `1` usa el aviso de tasa fuera de lo normal |
+| `ADAPT_WINDOW_DAYS` | `28` | Días de historial para calcular lo normal |
+| `ADAPT_K` | `2.0` | Sensibilidad inicial, en desvíos. Más alto = menos avisos |
+| `ADAPT_DIRECTIONS` | `sube,baja` | Avisar cuando la tasa sube, baja o las dos |
+| `ADAPT_HOUR_SPAN` | `1` | Horas antes y después que cuentan como el mismo horario |
+| `ADAPT_MIN_POINTS` | `15` | Lecturas mínimas en esa franja para avisar |
+| `ADAPT_MIN_STD` | `0.25` | Desvío mínimo, para que un período muy quieto no avise por cualquier cosa |
+| `ADAPT_K_MIN`, `ADAPT_K_MAX` | `1.25`, `4.0` | Límites de la sensibilidad |
+| `FEEDBACK_NOISE_STEP` | `0.25` | Cuánto sube *k* cada "Fue ruido" |
+| `FEEDBACK_USEFUL_STEP` | `0.1` | Cuánto baja *k* cada "Me sirvió" |
+| `ALERT_ABOVE` | *(vacío)* | Umbral fijo: avisa cuando la TNA llega a ese valor o más, ej. `1D=30` |
+| `ALERT_BELOW` | *(vacío)* | Umbral fijo: avisa cuando la TNA cae a ese valor o menos, ej. `7D=24,30D=25` |
 | `ALERT_HYSTERESIS` | `0.5` | Puntos que la tasa tiene que alejarse del umbral para volver a avisar |
 | `DAILY_SUMMARY` | `1` | `1` manda el resumen diario, `0` lo apaga |
 | `SUMMARY_AFTER_AR` | `17:00` | Hora de Argentina desde la que sale el resumen |
@@ -166,7 +196,7 @@ Todo se cambia en el bloque `env` del paso **Run bot** de `.github/workflows/upd
 | `DEDUP_MINUTES` | `30` | Minutos mínimos entre avisos de banda sin cambio |
 | `SPREAD_ALERT_MIN` | `0.50` | Spread 7D–1D a destacar |
 
-Los umbrales que se cambian con `/umbral` se guardan en `docs/data/state.json` y tienen prioridad sobre `ALERT_ABOVE` y `ALERT_BELOW` hasta que mandes `/umbral reset`.
+Los cambios hechos con `/umbral` se guardan en `docs/data/state.json` y tienen prioridad sobre `ALERT_ABOVE` y `ALERT_BELOW` hasta que mandes `/umbral reset`.
 
 ### Datos y comparación
 
@@ -190,7 +220,8 @@ Los umbrales que se cambian con `/umbral` se guardan en `docs/data/state.json` y
 ```
 psa-caucion-bot/
 ├── caucion_alerta.py        # Corrida principal: BYMA → histórico → dashboard → Telegram
-├── umbrales.py              # Alertas por umbral
+├── adaptativo.py            # Tasa fuera de lo normal y aprendizaje con tus respuestas
+├── umbrales.py              # Umbrales fijos
 ├── resumen.py               # Resumen diario
 ├── comparacion.py           # Plazo fijo e inflación (ArgentinaDatos)
 ├── comandos.py              # Comandos de Telegram (getUpdates)
@@ -208,7 +239,7 @@ psa-caucion-bot/
         ├── history.csv      # Todas las lecturas
         ├── dashboard.json   # Datos del dashboard
         ├── benchmarks.json  # Plazo fijo e inflación del día
-        └── state.json       # Último aviso, umbrales, resumen enviado, comandos leídos
+        └── state.json       # Avisos, umbrales, sensibilidad, tus respuestas, comandos leídos
 ```
 
 ---
