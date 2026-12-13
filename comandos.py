@@ -1,0 +1,152 @@
+# -*- coding: utf-8 -*-
+"""
+Comandos de Telegram (/tasa, /resumen, /comparar, /umbral, /ayuda).
+
+El bot corre en GitHub Actions, no en un servidor siempre prendido, así que
+no puede contestar al instante. En cada corrida programada (cada 10 minutos,
+lunes a viernes de 11 a 17 hs AR) lee los mensajes pendientes con getUpdates
+y los contesta. Telegram guarda los mensajes pendientes 24 horas.
+
+Sólo se contesta a los chats configurados en TG_CHAT_ID / USERS_JSON; el
+resto se ignora sin responder.
+"""
+
+import logging
+from datetime import datetime, timezone
+
+import requests
+
+from comun import fmt_pct, to_ar
+
+log = logging.getLogger("caucion")
+
+HELP_TEXT = (
+    "<b>PSA Caucion Bot · Comandos</b>\n"
+    "/tasa – tasas actuales de cada plazo\n"
+    "/resumen – cómo viene el día contra ayer\n"
+    "/comparar – caución vs plazo fijo e inflación\n"
+    "/umbral – ver o cambiar los umbrales de alerta\n"
+    "/ayuda – esta ayuda\n\n"
+    "Contesto en la próxima corrida (cada 10 min, lun–vie de 11 a 17 hs)."
+)
+
+
+def fetch_updates(token, offset=None, get=None):
+    get = get or requests.get
+    params = {"timeout": 0, "allowed_updates": '["message"]'}
+    if offset is not None:
+        params["offset"] = offset
+    try:
+        r = get(f"https://api.telegram.org/bot{token}/getUpdates", params=params, timeout=15)
+        if r.status_code == 409:
+            log.warning("getUpdates 409: el bot tiene un webhook activo; los comandos no se leen.")
+            return []
+        r.raise_for_status()
+        data = r.json()
+        return data.get("result", []) if data.get("ok") else []
+    except Exception as e:
+        log.warning("No se pudieron leer comandos de Telegram: %s", e)
+        return []
+
+
+def parse_command(text):
+    """'/umbral@MiBot 1D 30' -> ('umbral', ['1D', '30'])"""
+    text = (text or "").strip()
+    if not text.startswith("/"):
+        return None, []
+    parts = text.split()
+    cmd = parts[0][1:].split("@", 1)[0].lower()
+    return cmd, parts[1:]
+
+
+def apply_umbral(args, state, terms):
+    """
+    Aplica /umbral sobre state["threshold_overrides"].
+    Devuelve (cambió, mensaje de error o None).
+    """
+    if not args:
+        return False, None
+    ov = state.setdefault("threshold_overrides", {})
+    if args[0].lower() == "reset":
+        state["threshold_overrides"] = {}
+        return True, None
+
+    term = args[0].upper()
+    if not term.endswith("D"):
+        term += "D"
+    if term not in terms:
+        return False, f"No conozco el plazo {args[0]}. Usá uno de: {', '.join(terms)}."
+    rest = [a.lower() for a in args[1:]]
+    if not rest:
+        return False, "Falta el valor. Ejemplo: /umbral 1D 30"
+
+    if rest[0] in ("off", "apagar", "no"):
+        ov[term] = {"sube": None, "baja": None}
+        return True, None
+
+    kind = "sube"
+    if rest[0] in ("baja", "abajo", "menos", "sube", "arriba", "mas", "más"):
+        kind = "baja" if rest[0] in ("baja", "abajo", "menos") else "sube"
+        rest = rest[1:]
+    if not rest:
+        return False, "Falta el valor. Ejemplo: /umbral 7D baja 25"
+    try:
+        value = float(rest[0].replace("%", "").replace(",", "."))
+    except ValueError:
+        return False, f"No entendí el valor «{rest[0]}». Ejemplo: /umbral 1D 30"
+    if not 0 < value < 1000:
+        return False, "El valor tiene que ser una TNA en %, por ejemplo 30."
+    ov.setdefault(term, {})[kind] = value
+    return True, None
+
+
+def format_tasa(rates, band_1d=None, hora=None):
+    title = "<b>Tasas de caución (TNA)</b>"
+    if hora:
+        title += f" · {hora} hs"
+    lines = [title]
+    for t, v in rates.items():
+        extra = f"  [{band_1d}]" if t == "1D" and band_1d and v is not None else ""
+        lines.append(f"<b>{t}:</b> {fmt_pct(v)}{extra}")
+    return "\n".join(lines)
+
+
+def handle_updates(updates, allowed_chat_ids, handlers, now=None):
+    """
+    updates: resultado de getUpdates.
+    handlers: dict comando -> función(args) que devuelve el texto de respuesta.
+    Devuelve (respuestas [(chat_id, texto)], próximo offset o None).
+    """
+    now = now or datetime.now(timezone.utc)
+    allowed = {str(c) for c in allowed_chat_ids if c}
+    replies = []
+    next_offset = None
+
+    for upd in updates:
+        uid = upd.get("update_id")
+        if isinstance(uid, int):
+            next_offset = max(next_offset or 0, uid + 1)
+        msg = upd.get("message") or {}
+        chat_id = str((msg.get("chat") or {}).get("id", ""))
+        if not chat_id or chat_id not in allowed:
+            if chat_id:
+                log.info("Comando ignorado de un chat no autorizado (%s)", chat_id)
+            continue
+        cmd, args = parse_command(msg.get("text"))
+        if cmd is None:
+            continue
+        if cmd == "start":
+            cmd = "ayuda"
+        handler = handlers.get(cmd)
+        text = handler(args) if handler else f"No conozco /{cmd}.\n\n{HELP_TEXT}"
+
+        # Si el mensaje tiene más de 15 minutos, se aclara a qué hora llegó.
+        sent = msg.get("date")
+        if isinstance(sent, (int, float)):
+            age_min = (now - datetime.fromtimestamp(sent, timezone.utc)).total_seconds() / 60
+            if age_min > 15:
+                hora = to_ar(datetime.fromtimestamp(sent, timezone.utc)).strftime("%d/%m %H:%M")
+                text = f"<i>Sobre tu mensaje del {hora}:</i>\n{text}"
+        replies.append((chat_id, text))
+
+    return replies, next_offset

@@ -7,7 +7,7 @@ on:
     - cron: "*/10 14-20 * * 1-5"
   push:
     paths:
-      - "caucion_alerta.py"
+      - "*.py"
       - "requirements.txt"
       - ".github/workflows/update-dashboard.yml"
 
@@ -50,6 +50,20 @@ jobs:
           DEDUP_MINUTES: "30"
           PCTL_WINDOW_DAYS: "60"
           LOOKBACK_DAYS: "180"
+          # Plazos seguidos (en días) y alertas por umbral (TNA %).
+          # Los umbrales también se cambian desde Telegram con /umbral.
+          TERMS: "1,7,30"
+          ALERT_ABOVE: "1D=28,7D=28,30D=28"
+          ALERT_BELOW: ""
+          ALERT_HYSTERESIS: "0.5"
+          # Resumen diario: se manda en la primera corrida desde esta hora AR.
+          DAILY_SUMMARY: "1"
+          SUMMARY_AFTER_AR: "17:00"
+          # Comandos de Telegram (/tasa, /resumen, /comparar, /umbral).
+          COMMANDS_ENABLED: "1"
+          # Comparación con plazo fijo e inflación (ArgentinaDatos).
+          # Para fijar valores a mano: PLAZO_FIJO_TNA: "20" / INFLACION_MENSUAL_EST: "2.1"
+          BENCHMARKS_ENABLED: "1"
         run: |
           python caucion_alerta.py
           echo "──── docs/data/ ────"
@@ -62,7 +76,7 @@ jobs:
 
           # Se agrega cada archivo por separado: si uno no existe (por ejemplo
           # state.json antes del primer aviso), los demás igual se guardan.
-          for f in docs/data/dashboard.json docs/data/history.csv docs/data/state.json; do
+          for f in docs/data/dashboard.json docs/data/history.csv docs/data/state.json docs/data/benchmarks.json; do
             [ -f "$f" ] && git add "$f"
           done
 

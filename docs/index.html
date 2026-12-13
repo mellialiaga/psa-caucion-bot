@@ -99,6 +99,16 @@
     .span-6{ grid-column: span 6; }
     .span-7{ grid-column: span 7; }
     .span-12{ grid-column: span 12; }
+    .cmp{ width:100%; border-collapse:collapse; font-size:13px; }
+    .cmp th, .cmp td{ padding:8px 6px; border-bottom:1px solid var(--line); text-align:right; }
+    .cmp th:first-child, .cmp td:first-child{ text-align:left; }
+    .cmp th{ color: var(--muted); font-weight:500; }
+    .pos{ color: var(--green); }
+    .neg{ color: var(--red); }
+    .cardHead{ display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+    .seg{ display:flex; gap:6px; }
+    .seg button{ background: var(--panel); color: var(--muted); border:1px solid var(--line); border-radius:10px; padding:6px 10px; font-size:12px; cursor:pointer; }
+    .seg button.on{ background: rgba(110,168,254,.18); color: var(--text); border-color: rgba(110,168,254,.45); }
     .footer{
       margin-top: 14px;
       color: var(--muted2);
@@ -148,9 +158,10 @@
       <div class="pill">
         <span class="badge"><span class="dot"></span>Serie</span>
         <select id="seriesMode">
-          <option value="both" selected>1D + 7D</option>
-          <option value="1d">Solo 1D</option>
-          <option value="7d">Solo 7D</option>
+          <option value="all" selected>Todos</option>
+          <option value="1D">Solo 1D</option>
+          <option value="7D">Solo 7D</option>
+          <option value="30D">Solo 30D</option>
         </select>
       </div>
     </div>
@@ -194,9 +205,9 @@
         </div></div>
 
         <div class="card span-3"><div class="kpi">
-          <div class="label">Spread (7D - 1D)</div>
-          <div class="value" id="kpiSpread">—</div>
-          <div class="hint">Puntos TNA</div>
+          <div class="label">Caución 30D (TNA)</div>
+          <div class="value" id="kpi30d">—</div>
+          <div class="hint" id="kpi30dHint">—</div>
         </div></div>
 
         <div class="card span-3"><div class="kpi">
@@ -216,7 +227,7 @@
         <div class="card span-5">
           <div class="badge" style="margin-bottom:10px;">
             <span class="dot" style="background: var(--purple)"></span>
-            Spread (7D - 1D)
+            Spread (7D - 1D) · <span id="kpiSpread">—</span>
           </div>
           <div id="chartSpread" class="chart"></div>
         </div>
@@ -235,6 +246,28 @@
             Eventos (cambios de banda 1D)
           </div>
           <div id="chartEvents" class="chartTall"></div>
+        </div>
+
+        <div class="card span-7">
+          <div class="cardHead">
+            <div class="badge">
+              <span class="dot" style="background: var(--yellow)"></span>
+              Evolución por <span id="aggTitle">semana</span> (promedio y rango)
+            </div>
+            <div class="seg" id="aggPeriod">
+              <button data-v="weekly" class="on">Semana</button>
+              <button data-v="monthly">Mes</button>
+            </div>
+          </div>
+          <div id="chartAgg" class="chartTall"></div>
+        </div>
+
+        <div class="card span-5">
+          <div class="badge" style="margin-bottom:10px;">
+            <span class="dot" style="background: var(--green)"></span>
+            ¿Conviene? Caución vs plazo fijo e inflación (30 días)
+          </div>
+          <div id="cmpBox">Sin datos de comparación.</div>
         </div>
 
         <div class="card span-12">
@@ -261,35 +294,97 @@
       });
     }
 
-    function plotRates(series1d, series7d, mode) {
-      const t1 = series1d.map(x => x.t);
-      const v1 = series1d.map(x => x.v);
-      const t7 = series7d.map(x => x.t);
-      const v7 = series7d.map(x => x.v);
+    const TERM_COLORS = {
+      "1D": "rgba(110,168,254,0.95)",
+      "7D": "rgba(177,151,252,0.95)",
+      "30D": "rgba(255,209,102,0.95)",
+    };
+    const termColor = (t) => TERM_COLORS[t] || "rgba(232,238,252,.8)";
 
+    const baseLayout = (extra) => Object.assign({
+      margin: { l: 44, r: 18, t: 10, b: 36 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      xaxis: { gridcolor: "rgba(232,238,252,.08)", tickfont: { color: "rgba(232,238,252,.72)" } },
+      yaxis: { gridcolor: "rgba(232,238,252,.08)", tickfont: { color: "rgba(232,238,252,.72)" }, ticksuffix: "%" },
+      legend: { font: { color: "rgba(232,238,252,.72)" }, orientation: "h", y: 1.1 },
+      hovermode: "x unified",
+    }, extra || {});
+
+    function plotRates(seriesByTerm, terms, thresholds) {
+      const traces = terms.map(t => ({
+        x: (seriesByTerm[t] || []).map(p => p.t),
+        y: (seriesByTerm[t] || []).map(p => p.v),
+        type: "scatter", mode: "lines", name: t,
+        line: { color: termColor(t), width: 2 }
+      }));
+
+      // Líneas punteadas con los umbrales de alerta de los plazos visibles.
+      const shapes = [], annotations = [];
+      const addThr = (t, v, kind) => {
+        if (v === null || v === undefined) return;
+        shapes.push({ type: "line", xref: "paper", x0: 0, x1: 1, y0: v, y1: v,
+          line: { color: termColor(t), width: 1, dash: "dash" } });
+        annotations.push({ xref: "paper", x: 1, y: v, xanchor: "right", yanchor: "bottom",
+          text: `${t} ${kind === "sube" ? "≥" : "≤"} ${Number(v).toFixed(1)}%`, showarrow: false,
+          font: { size: 10, color: termColor(t) } });
+      };
+      terms.forEach(t => {
+        addThr(t, thresholds?.sube?.[t], "sube");
+        addThr(t, thresholds?.baja?.[t], "baja");
+      });
+
+      Plotly.newPlot("chartRates", traces, baseLayout({ shapes, annotations }),
+        { displayModeBar: false, responsive: true });
+    }
+
+    function plotAggregates(agg, period, terms) {
       const traces = [];
-      if (mode === "both" || mode === "1d") {
+      terms.forEach(t => {
+        const rows = (agg?.[period]?.[t]) || [];
+        if (!rows.length) return;
         traces.push({
-          x: t1, y: v1, type: "scatter", mode: "lines",
-          name: "1D", line: { color: "rgba(110,168,254,0.95)", width: 2 }
+          x: rows.map(r => r.start), y: rows.map(r => r.avg),
+          type: "scatter", mode: "lines+markers", name: `${t} promedio`,
+          line: { color: termColor(t), width: 2 }, marker: { size: 6 },
+          error_y: {
+            type: "data", symmetric: false, visible: true, thickness: 1, width: 3,
+            color: termColor(t),
+            array: rows.map(r => +(r.max - r.avg).toFixed(2)),
+            arrayminus: rows.map(r => +(r.avg - r.min).toFixed(2)),
+          },
+          customdata: rows.map(r => [r.period, r.min, r.max, r.close, r.n]),
+          hovertemplate: `${t} · %{customdata[0]}<br>Promedio %{y:.2f}%<br>Mín %{customdata[1]:.2f}% · Máx %{customdata[2]:.2f}%<br>Cierre %{customdata[3]:.2f}% · %{customdata[4]} lecturas<extra></extra>`,
         });
-      }
-      if (mode === "both" || mode === "7d") {
-        traces.push({
-          x: t7, y: v7, type: "scatter", mode: "lines",
-          name: "7D", line: { color: "rgba(177,151,252,0.95)", width: 2 }
-        });
-      }
+      });
+      Plotly.newPlot("chartAgg", traces, baseLayout({ hovermode: "closest" }),
+        { displayModeBar: false, responsive: true });
+    }
 
-      Plotly.newPlot("chartRates", traces, {
-        margin: { l: 44, r: 18, t: 10, b: 36 },
-        paper_bgcolor: "rgba(0,0,0,0)",
-        plot_bgcolor: "rgba(0,0,0,0)",
-        xaxis: { gridcolor: "rgba(232,238,252,.08)", tickfont: { color: "rgba(232,238,252,.72)" } },
-        yaxis: { gridcolor: "rgba(232,238,252,.08)", tickfont: { color: "rgba(232,238,252,.72)" }, ticksuffix: "%" },
-        legend: { font: { color: "rgba(232,238,252,.72)" }, orientation: "h", y: 1.1 },
-        hovermode: "x unified",
-      }, { displayModeBar: false, responsive: true });
+    function renderComparison(cmp) {
+      const box = document.getElementById("cmpBox");
+      if (!cmp || !cmp.rows || !cmp.rows.length) return;
+      const cls = (x) => x === null || x === undefined ? "" : (x >= 0 ? "pos" : "neg");
+      const sig = (x) => x === null || x === undefined ? "—" : `${x >= 0 ? "+" : ""}${Number(x).toFixed(2)}`;
+      const rows = cmp.rows.filter(r => r.rend_30d !== null).map(r => `
+        <tr>
+          <td><b>${r.term}</b> <span style="color:var(--muted2)">${fmtPct(r.tna)} TNA</span></td>
+          <td>${fmtPct(r.rend_30d)}</td>
+          <td class="${cls(r.vs_pf)}">${sig(r.vs_pf)} pts</td>
+          <td class="${cls(r.real)}">${sig(r.real)}%</td>
+        </tr>`).join("");
+      const inflRef = (cmp.inflacion_fecha && cmp.inflacion_fecha !== "manual")
+        ? ` (dato ${cmp.inflacion_fecha.slice(5,7)}/${cmp.inflacion_fecha.slice(0,4)})` : "";
+      box.innerHTML = `
+        <table class="cmp">
+          <tr><th>Plazo</th><th>Rinde en 30 días</th><th>vs plazo fijo</th><th>Real vs inflación</th></tr>
+          ${rows}
+        </table>
+        <div class="hint" style="margin-top:10px; color:var(--muted2); font-size:12px; line-height:1.5">
+          Plazo fijo 30d: ${fmtPct(cmp.plazo_fijo_tna)} TNA promedio (${fmtPct(cmp.plazo_fijo_30d)} en el mes) ·
+          Inflación estimada: ${fmtPct(cmp.inflacion_mensual)} mensual${inflRef}.<br>
+          Rendimientos brutos renovando al mismo plazo, sin comisiones ni impuestos. Fuente: ArgentinaDatos.
+        </div>`;
     }
 
     function plotSpread(spread) {
@@ -381,14 +476,27 @@
       document.getElementById("subtitle").textContent =
         `Actualizado: ${fmtDate(k.updated_at)} · Fuente: ${k.source || "—"} · Puntos 1D (60D): ${k.n_1d_60d ?? "—"}`;
 
-      document.getElementById("kpi1d").textContent = fmtPct(k.last_1d);
-      document.getElementById("kpi7d").textContent = fmtPct(k.last_7d);
+      const terms = payload.meta?.terms || ["1D", "7D"];
+      const lastOf = (t) => k[`last_${t.toLowerCase()}`] ?? payload?.data?.last?.[t] ?? null;
+      const thr = payload.thresholds || {};
+      const thrHint = (t) => {
+        const parts = [];
+        if (thr.sube?.[t] != null) parts.push(`avisa ≥ ${fmtPct(thr.sube[t])}`);
+        if (thr.baja?.[t] != null) parts.push(`avisa ≤ ${fmtPct(thr.baja[t])}`);
+        return parts.length ? parts.join(" · ") : "Sin umbral de alerta";
+      };
+
+      document.getElementById("kpi1d").textContent = fmtPct(lastOf("1D"));
+      document.getElementById("kpi7d").textContent = fmtPct(lastOf("7D"));
+      document.getElementById("kpi30d").textContent = fmtPct(lastOf("30D"));
       document.getElementById("kpiSpread").textContent = (k.spread_7d_1d == null) ? "—" : `${Number(k.spread_7d_1d).toFixed(2)} pts`;
 
       document.getElementById("kpi1dHint").innerHTML =
         `P40 ${fmtPct(pctls.p40)} · P60 ${fmtPct(pctls.p60)} · P75 ${fmtPct(pctls.p75)}`;
 
-      document.getElementById("kpi7dHint").textContent = "—";
+      document.getElementById("kpi7dHint").textContent = thrHint("7D");
+      document.getElementById("kpi30dHint").textContent = thrHint("30D");
+      renderComparison(payload.comparison);
 
       document.getElementById("kpiBand").innerHTML =
         `<span class="badge"><span class="dot ${band.dot}"></span>${band.label}</span>`;
@@ -408,12 +516,14 @@
         const mode = modeSel.value;
 
         const series = payload?.data?.series || {};
-        const s1 = filterByDays(series["1D"] || [], days);
-        const s7 = filterByDays(series["7D"] || [], days);
+        const visible = mode === "all" ? terms : terms.filter(t => t === mode);
+        const filtered = {};
+        terms.forEach(t => filtered[t] = filterByDays(series[t] || [], days));
         const sp = filterByDays(series["spread_7d_1d"] || [], days);
 
-        plotRates(s1, s7, mode);
+        plotRates(filtered, visible, thr);
         plotSpread(sp);
+        plotAggregates(payload.aggregates, aggPeriod, visible);
 
         const s1_60 = filterByDays(series["1D"] || [], 60);
         plotHistogram(s1_60, pctls);
@@ -421,6 +531,16 @@
         const ev = filterByDays(payload?.events?.band_changes_1d || [], days);
         plotEvents(ev);
       }
+
+      let aggPeriod = "weekly";
+      document.querySelectorAll("#aggPeriod button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          aggPeriod = btn.dataset.v;
+          document.querySelectorAll("#aggPeriod button").forEach(b => b.classList.toggle("on", b === btn));
+          document.getElementById("aggTitle").textContent = aggPeriod === "weekly" ? "semana" : "mes";
+          rerenderCharts();
+        });
+      });
 
       rangeSel.addEventListener("change", rerenderCharts);
       modeSel.addEventListener("change", rerenderCharts);
