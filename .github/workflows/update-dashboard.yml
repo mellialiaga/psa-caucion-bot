@@ -60,10 +60,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add docs/data/dashboard.json \
-                  docs/data/history.csv \
-                  docs/data/state.json \
-                  2>/dev/null || true
+          # Se agrega cada archivo por separado: si uno no existe (por ejemplo
+          # state.json antes del primer aviso), los demás igual se guardan.
+          for f in docs/data/dashboard.json docs/data/history.csv docs/data/state.json; do
+            [ -f "$f" ] && git add "$f"
+          done
 
           if git diff --cached --quiet; then
             echo "Sin cambios para commitear."
@@ -71,4 +72,5 @@ jobs:
           fi
 
           git commit -m "chore(data): update dashboard + history [$(date -u '+%Y-%m-%d %H:%M UTC')]"
-          git push
+          # Si entró otro commit mientras corría, se rebasa y se reintenta una vez.
+          git push || (git pull --rebase origin "${GITHUB_REF_NAME}" && git push)
