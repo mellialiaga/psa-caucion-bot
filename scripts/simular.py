@@ -102,7 +102,7 @@ def main():
     def run(at_ar, rates, updates):
         ca.now_ar = lambda: at_ar
         ca.now_utc_iso = lambda: at_ar.astimezone(timezone.utc).replace(microsecond=0).isoformat()
-        ca.read_market = lambda: (rates, "ok")
+        ca.read_market = lambda: (rates, "ok", {})
         pending = list(updates() if callable(updates) else updates)
 
         def fetch(token, offset=None, get=None):
