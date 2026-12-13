@@ -1,0 +1,14 @@
+{
+  "fetched_at": "2026-12-13T19:22:10+00:00",
+  "fuente": "ArgentinaDatos",
+  "plazo_fijo": {
+    "tna_promedio": 20.83,
+    "tna_max": 24.15,
+    "entidad_max": "BANCO DE COMERCIO S.A.",
+    "n_bancos": 33
+  },
+  "inflacion": {
+    "mensual": 2.2,
+    "fecha": "2026-10-31"
+  }
+}

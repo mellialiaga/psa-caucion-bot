@@ -1,0 +1,113 @@
+{
+  "generated_at": "2026-12-13T19:22:11+00:00",
+  "quality": "no_data",
+  "meta": {
+    "csv_path": "docs/data/history.csv",
+    "total_rows": 0,
+    "pctl_window_days": 60,
+    "lookback_days": 180,
+    "terms": [
+      "1D",
+      "7D",
+      "30D"
+    ]
+  },
+  "kpis": {
+    "updated_at": "2026-12-13T19:22:11+00:00",
+    "source": "BYMA",
+    "terms": [
+      "1D",
+      "7D",
+      "30D"
+    ],
+    "last_1d": null,
+    "last_7d": null,
+    "spread_7d_1d": null,
+    "band_1d": "N/A",
+    "n_1d_60d": 0,
+    "last_30d": null
+  },
+  "pctls": {
+    "1D": {
+      "n": 0
+    }
+  },
+  "data": {
+    "series": {
+      "1D": [],
+      "7D": [],
+      "30D": [],
+      "spread_7d_1d": []
+    },
+    "last": {}
+  },
+  "aggregates": {
+    "weekly": {
+      "1D": [],
+      "7D": [],
+      "30D": []
+    },
+    "monthly": {
+      "1D": [],
+      "7D": [],
+      "30D": []
+    }
+  },
+  "thresholds": {
+    "sube": {},
+    "baja": {}
+  },
+  "comparison": {
+    "plazo_fijo_tna": 20.83,
+    "plazo_fijo_30d": 1.71,
+    "plazo_fijo_max": 24.15,
+    "plazo_fijo_max_entidad": "BANCO DE COMERCIO S.A.",
+    "inflacion_mensual": 2.2,
+    "inflacion_fecha": "2026-10-31",
+    "rows": [
+      {
+        "term": "1D",
+        "tna": null,
+        "rend_30d": null,
+        "vs_pf": null,
+        "real": null
+      },
+      {
+        "term": "7D",
+        "tna": null,
+        "rend_30d": null,
+        "vs_pf": null,
+        "real": null
+      },
+      {
+        "term": "30D",
+        "tna": null,
+        "rend_30d": null,
+        "vs_pf": null,
+        "real": null
+      }
+    ]
+  },
+  "events": {
+    "band_changes_1d": []
+  },
+  "adaptive": {
+    "bands": {
+      "1D": {
+        "n": 0,
+        "k": 2.0
+      },
+      "7D": {
+        "n": 0,
+        "k": 2.0
+      },
+      "30D": {
+        "n": 0,
+        "k": 2.0
+      }
+    },
+    "window_days": 28,
+    "hour": 16,
+    "feedback": {}
+  }
+}
