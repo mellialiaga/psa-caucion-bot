@@ -37,6 +37,7 @@ from comun import (
     ensure_dir,
     load_json,
     now_ar,
+    now_utc,
     now_utc_iso,
     label_days,
     send_telegram,
@@ -471,7 +472,7 @@ def band_change_events(rows, lookback_days):
 def build_dashboard(rates, rows, quality, thresholds=None, comparison=None, observed_terms=None):
     now = now_utc_iso()
     tna_1d, tna_7d = rates.get("1D"), rates.get("7D")
-    cutoff_pctls = datetime.now(timezone.utc) - timedelta(days=PCTL_WINDOW_DAYS)
+    cutoff_pctls = now_utc() - timedelta(days=PCTL_WINDOW_DAYS)
     vals_1d = [r["tna"] for r in rows if r["term"] == "1D" and r["ts"] >= cutoff_pctls]
     pctls_1d = compute_percentiles(vals_1d)
     band_1d = classify_band(tna_1d, pctls_1d)
@@ -593,7 +594,7 @@ def should_notify(band_1d, state, now=None):
     # Dedup: si ya se notifico hace menos de DEDUP_MINUTES, no volver a notificar
     if last_iso:
         try:
-            diff = (now or datetime.now(timezone.utc)) - datetime.fromisoformat(last_iso)
+            diff = (now or now_utc()) - datetime.fromisoformat(last_iso)
             if diff.total_seconds() < DEDUP_MINUTES * 60:
                 return False, f"dedup ({int(diff.total_seconds()/60)}m < {DEDUP_MINUTES}m)"
         except Exception:

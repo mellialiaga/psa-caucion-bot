@@ -69,9 +69,12 @@ def fake_get(url, timeout=0, **kw):
     return Resp([{"fecha": "2026-09-30", "valor": 1.9}, {"fecha": "2026-10-31", "valor": 2.2}])
 
 
-def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="psa-sim-")
-    work = tempfile.mkdtemp(prefix="psa-run-")
+def escenario(work, end=None, imprimir=print):
+    """Corre la historia de prueba en `work` con un único reloj ficticio.
+
+    Devuelve [(momento, [(chat, texto), ...]), ...] por corrida. La hora del
+    sistema no influye: todos los módulos leen comun.now_utc().
+    """
     os.chdir(work)
     os.makedirs("docs/data", exist_ok=True)
 
@@ -86,7 +89,7 @@ def main():
     import comparacion
     importlib.reload(ca)
 
-    end = datetime(2026, 12, 14, 14, 0, tzinfo=AR)   # lunes
+    end = end or datetime(2026, 12, 14, 14, 0, tzinfo=AR)   # lunes
     fake_history(ca.HISTORY_CSV, end)
 
     sent = []
@@ -98,10 +101,10 @@ def main():
         return True
     ca.send_telegram = fake_send
     comparacion.requests.get = fake_get
+    corridas = []
 
     def run(at_ar, rates, updates):
-        ca.now_ar = lambda: at_ar
-        ca.now_utc_iso = lambda: at_ar.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+        comun.fijar_reloj(at_ar)
         ca.read_market = lambda: (rates, "ok", {})
         pending = list(updates() if callable(updates) else updates)
 
@@ -111,10 +114,14 @@ def main():
         comandos.fetch_updates = fetch
         ca.comandos.fetch_updates = fetch
         sent.clear()
-        ca.main()
-        print(f"\n════════ Corrida {at_ar:%d/%m %H:%M} hs AR · mensajes que habría mandado: {len(sent)}")
+        try:
+            ca.main()
+        finally:
+            comun.fijar_reloj(None)
+        corridas.append((at_ar, list(sent)))
+        imprimir(f"\n════════ Corrida {at_ar:%d/%m %H:%M} hs AR · mensajes que habría mandado: {len(sent)}")
         for chat, text in sent:
-            print(f"\n--- a {chat} ---\n{text}")
+            imprimir(f"\n--- a {chat} ---\n{text}")
 
     ts = int(end.timestamp())
     run(end, {"1D": 33.0, "7D": 27.9, "30D": 34.5}, [
@@ -134,6 +141,13 @@ def main():
             "message": {"message_id": 900, "chat": {"id": 111}}}}]
 
     run(end.replace(hour=17, minute=5), {"1D": 27.6, "7D": 25.8, "30D": 28.7}, feedback_on_last_alert)
+    return corridas
+
+
+def main():
+    out = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="psa-sim-")
+    work = tempfile.mkdtemp(prefix="psa-run-")
+    escenario(work)
 
     os.makedirs(out, exist_ok=True)
     shutil.copy(os.path.join(REPO, "docs", "index.html"), os.path.join(out, "index.html"))

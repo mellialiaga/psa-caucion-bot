@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Pruebas de confiabilidad (PSA-01 a PSA-06 del informe del 13/12/2026).
+Pruebas de confiabilidad (PSA-01 a PSA-06; PSA-08 en test_reloj.py del informe del 13/12/2026).
 Todo con dobles: no se llama a BYMA ni a Telegram, y el reloj es fijo.
 """
 

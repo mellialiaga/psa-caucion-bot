@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from comun import fmt_pct, label_days, load_json, now_utc_iso, write_json
+from comun import now_utc, fmt_pct, label_days, load_json, now_utc_iso, write_json
 
 log = logging.getLogger("caucion")
 
@@ -106,7 +106,7 @@ def apply_overrides(bench):
 
 def get_benchmarks(cache_path, get=None, now=None):
     """Usa el caché si tiene menos de BENCH_MAX_AGE_HOURS; si no, baja de nuevo."""
-    now = now or datetime.now(timezone.utc)
+    now = now or now_utc()
     cached = load_json(cache_path, {}) or {}
     fresh = False
     try:

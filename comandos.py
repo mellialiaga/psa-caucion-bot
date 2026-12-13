@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 
 import requests
 
-from comun import fmt_pct, to_ar
+from comun import now_utc, fmt_pct, to_ar
 
 log = logging.getLogger("caucion")
 
@@ -176,7 +176,7 @@ def handle_updates(updates, allowed_chat_ids, handlers, now=None):
     handlers: dict comando -> función(args) que devuelve el texto de respuesta.
     Devuelve (respuestas [(chat_id, texto)], próximo offset o None).
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or now_utc()
     allowed = {str(c) for c in allowed_chat_ids if c}
     replies = []
     next_offset = None

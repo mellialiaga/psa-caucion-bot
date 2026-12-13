@@ -16,12 +16,30 @@ AR_TZ = timezone(timedelta(hours=-3))
 DRY_RUN = os.getenv("DRY_RUN", "0") == "1"
 
 
+# Reloj único (PSA-08). Toda la lógica pide la hora acá; la simulación y las
+# pruebas fijan un momento con fijar_reloj() y ningún módulo mezcla el reloj
+# real con el ficticio.
+_reloj = None
+
+
+def fijar_reloj(momento=None):
+    """Fija la hora que ven todos los módulos (None vuelve al reloj real)."""
+    global _reloj
+    if momento is not None and momento.tzinfo is None:
+        raise ValueError("fijar_reloj necesita una hora con zona")
+    _reloj = momento
+
+
+def now_utc():
+    return _reloj.astimezone(timezone.utc) if _reloj is not None else datetime.now(timezone.utc)
+
+
 def now_ar():
-    return datetime.now(timezone.utc).astimezone(AR_TZ)
+    return now_utc().astimezone(AR_TZ)
 
 
 def now_utc_iso():
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return now_utc().replace(microsecond=0).isoformat()
 
 
 def to_ar(ts):
