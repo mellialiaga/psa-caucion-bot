@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 
 import requests
 
-from comun import fmt_pct, to_ar
+from comun import now_utc, fmt_pct, to_ar
 
 log = logging.getLogger("caucion")
 
@@ -105,14 +105,40 @@ def apply_umbral(args, state, terms):
     return True, None
 
 
-def format_tasa(rates, band_1d=None, hora=None):
+def format_tasa(rates, band_1d=None, hora=None, as_of=None, current_iso=None, observed_terms=None):
+    """
+    as_of: {plazo: datetime (hora AR) de la observación}. Un valor que no es de
+    esta corrida (current_iso) se muestra con su fecha y hora, para que un dato
+    del viernes no parezca de hoy.
+    """
     title = "<b>Tasas de caución (TNA)</b>"
     if hora:
         title += f" · {hora} hs"
     lines = [title]
+    current = None
+    if current_iso:
+        try:
+            current = to_ar(datetime.fromisoformat(current_iso))
+        except ValueError:
+            current = None
+    stale_any = False
     for t, v in rates.items():
-        extra = f"  [{band_1d}]" if t == "1D" and band_1d and v is not None else ""
-        lines.append(f"<b>{t}:</b> {fmt_pct(v)}{extra}")
+        when = (as_of or {}).get(t)
+        is_current = when is not None and current is not None and when == current
+        extra = f"  [{band_1d}]" if t == "1D" and band_1d and v is not None and (is_current or as_of is None) else ""
+        real = (observed_terms or {}).get(t)
+        try:
+            real_days = int(str(t).upper().rstrip("D"))
+        except ValueError:
+            real_days = None
+        plazo = f" (plazo {real} días)" if real and is_current and real != real_days else ""
+        age = ""
+        if v is not None and when is not None and not is_current:
+            age = f"  <i>(dato del {when.strftime('%d/%m %H:%M')})</i>"
+            stale_any = True
+        lines.append(f"<b>{t}{plazo}:</b> {fmt_pct(v)}{extra}{age}")
+    if stale_any:
+        lines.append("<i>No hay lectura nueva de BYMA en esta corrida.</i>")
     return "\n".join(lines)
 
 
@@ -150,7 +176,7 @@ def handle_updates(updates, allowed_chat_ids, handlers, now=None):
     handlers: dict comando -> función(args) que devuelve el texto de respuesta.
     Devuelve (respuestas [(chat_id, texto)], próximo offset o None).
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or now_utc()
     allowed = {str(c) for c in allowed_chat_ids if c}
     replies = []
     next_offset = None

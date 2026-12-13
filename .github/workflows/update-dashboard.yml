@@ -16,7 +16,9 @@ on:
 
 concurrency:
   group: update-dashboard
-  cancel-in-progress: true
+  # Las corridas se encolan: cancelar una a mitad podría perder el guardado de
+  # state.json después de haber contestado comandos de Telegram.
+  cancel-in-progress: false
 
 permissions:
   contents: write

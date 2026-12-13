@@ -481,8 +481,25 @@
       const pctls = payload.pctls?.["1D"] || {};
       const band = bandMeta(k.band_1d);
 
+      // Hora del último dato de mercado (no de la corrida) y cuánto tiene.
+      const ageTxt = (iso) => {
+        if (!iso) return "";
+        const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+        if (!isFinite(min) || min < 0) return "";
+        if (min < 60) return ` (hace ${min} min)`;
+        if (min < 48 * 60) return ` (hace ${Math.round(min / 60)} h)`;
+        return ` (hace ${Math.round(min / 1440)} días)`;
+      };
+      const qualityTxt = {
+        partial: " · Última lectura parcial: faltó algún plazo",
+        no_data: " · Última lectura sin tasas (mercado cerrado o sin operaciones)",
+        error: " · Última lectura falló: BYMA no respondió",
+      }[k.quality || payload.quality] || "";
       document.getElementById("subtitle").textContent =
-        `Actualizado: ${fmtDate(k.updated_at)} · Fuente: ${k.source || "—"} · Puntos 1D (60D): ${k.n_1d_60d ?? "—"}`;
+        `Dato de mercado: ${fmtDate(k.updated_at)}${ageTxt(k.updated_at)} · Revisado: ${fmtDate(k.checked_at || payload.generated_at)}` +
+        `${qualityTxt} · Fuente: ${k.source || "—"} · Puntos 1D (60D): ${k.n_1d_60d ?? "—"}`;
+      const obsTerms = k.observed_terms || {};
+      const termNote = (t) => obsTerms[t] ? ` · plazo real ${obsTerms[t]} días` : "";
 
       const terms = payload.meta?.terms || ["1D", "7D"];
       const lastOf = (t) => k[`last_${t.toLowerCase()}`] ?? payload?.data?.last?.[t] ?? null;
@@ -508,10 +525,10 @@
       document.getElementById("kpiSpread").textContent = (k.spread_7d_1d == null) ? "—" : `${Number(k.spread_7d_1d).toFixed(2)} pts`;
 
       document.getElementById("kpi1dHint").innerHTML =
-        `P40 ${fmtPct(pctls.p40)} · P60 ${fmtPct(pctls.p60)} · P75 ${fmtPct(pctls.p75)}<br>${thrHint("1D")}`;
+        `P40 ${fmtPct(pctls.p40)} · P60 ${fmtPct(pctls.p60)} · P75 ${fmtPct(pctls.p75)}${termNote("1D")}<br>${thrHint("1D")}`;
 
-      document.getElementById("kpi7dHint").textContent = thrHint("7D");
-      document.getElementById("kpi30dHint").textContent = thrHint("30D");
+      document.getElementById("kpi7dHint").textContent = thrHint("7D") + termNote("7D");
+      document.getElementById("kpi30dHint").textContent = thrHint("30D") + termNote("30D");
       renderComparison(payload.comparison);
 
       document.getElementById("kpiBand").innerHTML =

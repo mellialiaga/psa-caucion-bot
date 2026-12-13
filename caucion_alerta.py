@@ -26,7 +26,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import requests
-import urllib3
 
 import adaptativo
 import agregados
@@ -38,14 +37,16 @@ from comun import (
     ensure_dir,
     load_json,
     now_ar,
+    now_utc,
     now_utc_iso,
+    label_days,
     send_telegram,
     telegram_call,
     term_label,
+    to_ar,
     write_json,
 )
 
-urllib3.disable_warnings()
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -76,6 +77,10 @@ BYMA_HEADERS = {
 }
 
 TIMEOUT = 20
+# Validación TLS: siempre activa. Si algún entorno necesita una cadena de
+# confianza propia, se indica con BYMA_CA_BUNDLE (ruta a un .pem); nunca se
+# desactiva la verificación.
+BYMA_VERIFY = os.getenv("BYMA_CA_BUNDLE") or True
 
 DATA_DIR = os.path.join("docs", "data")
 HISTORY_CSV = os.path.join(DATA_DIR, "history.csv")
@@ -133,7 +138,7 @@ def make_byma_session():
     s.headers.update(BYMA_HEADERS)
     try:
         # FIX: URL base sin fragmento # para que el servidor pueda enviar cookies
-        s.get("https://open.bymadata.com.ar/", timeout=TIMEOUT, verify=False)
+        s.get("https://open.bymadata.com.ar/", timeout=TIMEOUT, verify=BYMA_VERIFY)
         log.info("Sesion BYMA inicializada (cookies OK)")
     except Exception as e:
         log.warning("No se pudo inicializar sesion BYMA: %s", e)
@@ -147,7 +152,7 @@ def fetch_byma_cauciones(session):
         BYMA_CAUCIONES_URL,
         json={},
         timeout=TIMEOUT,
-        verify=False,
+        verify=BYMA_VERIFY,
     )
     resp.raise_for_status()
     data = resp.json()
@@ -163,19 +168,29 @@ def fetch_byma_cauciones(session):
     return []
 
 
-def fetch_byma_cauciones_with_retry(session, max_retries=3):
-    """Reintenta hasta max_retries veces si BYMA devuelve 0 rows."""
+def fetch_byma_cauciones_with_retry(session, max_retries=3, fetch=None, wait=5):
+    """
+    Reintenta hasta max_retries veces si BYMA devuelve 0 rows o falla.
+    Devuelve (rows, error): error es None si al menos un intento respondió
+    (aunque sea vacío) y el texto del último error si todos fallaron. Así un
+    timeout o un certificado inválido no se confunden con "no hubo tasas".
+    """
+    fetch = fetch or fetch_byma_cauciones
+    last_error = None
+    answered = False
     for attempt in range(1, max_retries + 1):
         try:
-            rows = fetch_byma_cauciones(session)
+            rows = fetch(session)
+            answered = True
             if rows:
-                return rows
+                return rows, None
             log.warning("BYMA devolvio 0 rows (intento %d/%d)", attempt, max_retries)
         except Exception as e:
-            log.warning("Error en intento %d/%d: %s", attempt, max_retries, e)
-        if attempt < max_retries:
-            time.sleep(5)
-    return []
+            last_error = f"{type(e).__name__}: {e}"[:200]
+            log.warning("Error en intento %d/%d: %s", attempt, max_retries, last_error)
+        if attempt < max_retries and wait:
+            time.sleep(wait)
+    return [], (None if answered else last_error)
 
 
 def normalize_term(row):
@@ -226,7 +241,12 @@ def pick_term(buckets, days, tolerance_pct=None):
     return min(near, key=lambda p: (abs(p - days), p))
 
 
-def parse_rates(rows, terms_days=None):
+def parse_rates(rows, terms_days=None, observed=None):
+    """
+    Tasa promedio por plazo pedido. Si se pasa un dict en `observed`, se
+    completa con el plazo real de BYMA usado para cada plazo pedido (por
+    ejemplo {"1D": 3} un viernes), para mostrarlo junto a la tasa.
+    """
     terms_days = terms_days or TERMS_DAYS
     buckets = {}
     for row in rows:
@@ -246,6 +266,8 @@ def parse_rates(rows, terms_days=None):
             continue
         if p != d:
             log.info("Plazo %dD tomado del plazo %d días", d, p)
+        if observed is not None:
+            observed[term_label(d)] = p
         tnas = buckets[p]
         result[term_label(d)] = round(sum(tnas) / len(tnas), 4)
     return result
@@ -366,6 +388,36 @@ def _downsample(arr, maxp=3000):
     return arr[::step]
 
 
+def spread_series(rows):
+    """
+    Spread 7D-1D por instante de observación: sólo se resta cuando ambos
+    plazos se leyeron en el mismo lote (mismo timestamp y fuente). Un lote al
+    que le falta un plazo no hereda el valor de otro momento. Si hay filas
+    repetidas para un plazo en el mismo lote, vale la última.
+    """
+    batches = {}
+    for r in rows:
+        if r["term"] not in ("1D", "7D"):
+            continue
+        key = (r["timestamp"], r.get("source", "BYMA"))
+        batches.setdefault(key, {"ts": r["ts"]})[r["term"]] = r["tna"]
+    out = []
+    for (stamp, _src), b in sorted(batches.items(), key=lambda kv: kv[1]["ts"]):
+        if "1D" in b and "7D" in b:
+            out.append({"t": stamp, "v": round(b["7D"] - b["1D"], 2)})
+    return out
+
+
+def latest_observations(rows, terms=None):
+    """Último valor conocido de cada plazo con la hora en que se observó."""
+    terms = terms or TERMS
+    out = {t: None for t in terms}
+    for r in rows:
+        if r["term"] in out:
+            out[r["term"]] = {"tna": r["tna"], "timestamp": r["timestamp"]}
+    return out
+
+
 def build_series(rows, lookback_days, terms=None):
     terms = terms or TERMS
     empty = {t: [] for t in terms}
@@ -378,15 +430,7 @@ def build_series(rows, lookback_days, terms=None):
 
     series = {t: [{"t": r["timestamp"], "v": r["tna"]} for r in filtered if r["term"] == t] for t in terms}
 
-    last1, last7 = None, None
-    spread = []
-    for r in filtered:
-        if r["term"] == "1D":
-            last1 = r["tna"]
-        elif r["term"] == "7D":
-            last7 = r["tna"]
-        if last1 is not None and last7 is not None:
-            spread.append({"t": r["timestamp"], "v": round(last7 - last1, 2)})
+    spread = spread_series(filtered)
 
     out_series = {t: _downsample(s) for t, s in series.items()}
     out_series["spread_7d_1d"] = _downsample(spread)
@@ -425,17 +469,25 @@ def band_change_events(rows, lookback_days):
     return events[-500:]
 
 
-def build_dashboard(rates, rows, quality, thresholds=None, comparison=None):
+def build_dashboard(rates, rows, quality, thresholds=None, comparison=None, observed_terms=None):
     now = now_utc_iso()
     tna_1d, tna_7d = rates.get("1D"), rates.get("7D")
-    cutoff_pctls = datetime.now(timezone.utc) - timedelta(days=PCTL_WINDOW_DAYS)
+    cutoff_pctls = now_utc() - timedelta(days=PCTL_WINDOW_DAYS)
     vals_1d = [r["tna"] for r in rows if r["term"] == "1D" and r["ts"] >= cutoff_pctls]
     pctls_1d = compute_percentiles(vals_1d)
     band_1d = classify_band(tna_1d, pctls_1d)
     data = build_series(rows, LOOKBACK_DAYS)
 
+    obs = latest_observations(rows)
+    obs_times = [o["timestamp"] for o in obs.values() if o]
     kpis = {
-        "updated_at": now,
+        # Hora del último dato de mercado, no de la corrida: un fin de semana o
+        # una caída de la fuente no hacen que un valor viejo parezca nuevo.
+        "updated_at": max(obs_times) if obs_times else None,
+        "checked_at": now,
+        "quality": quality,
+        "as_of": {t: (o["timestamp"] if o else None) for t, o in obs.items()},
+        "observed_terms": {t: d for t, d in (observed_terms or {}).items() if d and d != label_days(t)},
         "source": "BYMA",
         "terms": TERMS,
         "last_1d": tna_1d,
@@ -488,11 +540,17 @@ def get_users():
     return []
 
 
-def format_alert(tna_1d, tna_7d, band, pctls, spread, capital, tna_30d=None):
+def term_note(term, observed_terms):
+    """' (plazo 3 días)' cuando la tasa de un plazo se tomó de otro plazo real."""
+    real = (observed_terms or {}).get(term)
+    return f" (plazo {real} días)" if real and real != label_days(term) else ""
+
+
+def format_alert(tna_1d, tna_7d, band, pctls, spread, capital, tna_30d=None, observed_terms=None):
     hora = now_ar().strftime("%H:%M")
     lines = ["<b>PSA Caucion Bot</b>", f"Hora: {hora} hs AR", ""]
     if tna_1d is not None:
-        lines.append(f"[{band}] <b>1D:</b> {tna_1d:.2f}% TNA")
+        lines.append(f"[{band}] <b>1D{term_note('1D', observed_terms)}:</b> {tna_1d:.2f}% TNA")
     if tna_7d is not None:
         lines.append(f"<b>7D:</b> {tna_7d:.2f}% TNA")
     if tna_30d is not None:
@@ -513,9 +571,17 @@ def format_alert(tna_1d, tna_7d, band, pctls, spread, capital, tna_30d=None):
     return "\n".join(lines)
 
 
-def should_notify(band_1d, state):
+VALID_BANDS = ("BAJA", "ACEPTABLE", "BUENA", "EXCELENTE")
+
+
+def should_notify(band_1d, state, now=None):
     prev_band = state.get("last_band", "")
     last_iso = state.get("last_notify_at", "")
+
+    # Sin banda calculable (falta 1D o no hay histórico) no hay cambio que avisar:
+    # una lectura parcial no se compara contra la banda anterior.
+    if band_1d not in VALID_BANDS:
+        return False, f"banda no calculable ({band_1d})"
 
     # Primera ejecución con bandas calculadas: avisa una vez para fijar la banda inicial.
     if not prev_band and band_1d in ("BAJA", "ACEPTABLE", "BUENA", "EXCELENTE"):
@@ -528,7 +594,7 @@ def should_notify(band_1d, state):
     # Dedup: si ya se notifico hace menos de DEDUP_MINUTES, no volver a notificar
     if last_iso:
         try:
-            diff = datetime.now(timezone.utc) - datetime.fromisoformat(last_iso)
+            diff = (now or now_utc()) - datetime.fromisoformat(last_iso)
             if diff.total_seconds() < DEDUP_MINUTES * 60:
                 return False, f"dedup ({int(diff.total_seconds()/60)}m < {DEDUP_MINUTES}m)"
         except Exception:
@@ -539,21 +605,58 @@ def should_notify(band_1d, state):
     return False, "sin cambio de banda"
 
 
-def broadcast(users, text_for_user, reply_markup=None):
+def broadcast(users, text_for_user, reply_markup=None, only=None):
+    """
+    Envía a cada usuario y devuelve {chat_id: True/False} con la confirmación
+    de Telegram. `only` limita el envío a esos chat_id (para reintentos).
+    El estado sólo avanza con lo que Telegram confirmó.
+    """
+    results = {}
     for user in users:
         chat_id = str(user.get("chat_id", ""))
-        if not chat_id:
+        if not chat_id or (only is not None and chat_id not in only):
             continue
-        ok = send_telegram(TG_BOT_TOKEN, chat_id, text_for_user(user), reply_markup)
+        ok = bool(send_telegram(TG_BOT_TOKEN, chat_id, text_for_user(user), reply_markup))
+        results[chat_id] = ok
         log.info("Telegram -> %s: %s", user.get("name", chat_id), "OK" if ok else "FAIL")
+    return results
+
+
+def delivered(results):
+    """True si al menos un destinatario confirmó."""
+    return any(results.values())
 
 
 def latest_rates_from_history(rows):
     """Última tasa conocida de cada plazo (para contestar comandos si BYMA falló)."""
-    out = {t: None for t in TERMS}
-    for r in rows:
-        out[r["term"]] = r["tna"]
-    return out
+    return {t: (o["tna"] if o else None) for t, o in latest_observations(rows).items()}
+
+
+def send_daily_summary(state, users, rows, cmp, today=None):
+    """
+    Manda el resumen sólo a quien todavía no lo confirmó hoy. El día se da por
+    cerrado (last_summary_date) recién cuando todos los destinatarios lo
+    confirmaron; un rechazo se reintenta en la próxima corrida sólo para ese chat.
+    """
+    today = today or now_ar().date().isoformat()
+    text = today_summary_text(rows, cmp)
+    if not text:
+        log.info("Resumen diario: hoy no hay datos, no se envía")
+        return {}
+    done = state.get("summary_delivered") or {}
+    if done.get("date") != today:
+        done = {"date": today, "chats": []}
+    targets = {str(u.get("chat_id")) for u in users if u.get("chat_id")} - set(done["chats"])
+    res = broadcast(users, lambda u: text, only=targets)
+    done["chats"] = sorted(set(done["chats"]) | {c for c, ok in res.items() if ok})
+    state["summary_delivered"] = done
+    pending = targets - set(done["chats"])
+    if not pending:
+        state["last_summary_date"] = today
+        log.info("Resumen diario enviado")
+    else:
+        log.warning("Resumen diario pendiente para %d destinatario(s): se reintenta", len(pending))
+    return res
 
 
 def today_summary_text(rows, cmp):
@@ -566,12 +669,29 @@ def today_summary_text(rows, cmp):
 # Main
 # ══════════════════════════════════════════════
 
+def classify_quality(rates, error=None):
+    """
+    ok      : todos los plazos tienen tasa.
+    partial : algunos sí y otros no.
+    no_data : BYMA respondió pero sin tasas utilizables (p. ej. fin de semana).
+    error   : no se pudo leer la fuente (timeout, TLS, HTTP); no es "sin tasas".
+    """
+    if error:
+        return "error"
+    present = [v for v in rates.values() if v is not None]
+    if not present:
+        return "no_data"
+    return "ok" if len(present) == len(rates) else "partial"
+
+
 def read_market():
+    """Devuelve (rates, quality, observed_terms)."""
     rates = {t: None for t in TERMS}
-    quality = "error"
+    observed = {}
+    error = None
     try:
         session = make_byma_session()
-        raw_rows = fetch_byma_cauciones_with_retry(session)
+        raw_rows, error = fetch_byma_cauciones_with_retry(session)
         session.close()
         log.info("Rows recibidos de BYMA: %d", len(raw_rows))
 
@@ -580,22 +700,29 @@ def read_market():
             log.info("Campos primer row: %s", list(sample.keys()))
             log.info("Valores primer row: %s", sample)
 
-        rates = parse_rates(raw_rows)
-        quality = "ok" if any(v is not None for v in rates.values()) else "no_data"
-
-        if quality == "no_data":
+        rates = parse_rates(raw_rows, observed=observed)
+        if not error and not any(v is not None for v in rates.values()):
             log.warning("No se encontraron tasas. Plazos presentes: %s",
                         sorted({normalize_term(r) for r in raw_rows if normalize_term(r)}))
     except Exception as e:
-        log.error("Error scraping BYMA: %s", e)
-    return rates, quality
+        error = f"{type(e).__name__}: {e}"[:200]
+        log.error("Error scraping BYMA: %s", error)
+    quality = classify_quality(rates, error)
+    if error:
+        log.error("Fuente BYMA no disponible: %s", error)
+    return rates, quality, observed
+
+
+MARKET_OK = ("ok", "partial")
 
 
 def main():
     ensure_dir(DATA_DIR)
     log.info("PSA Caucion Bot - inicio (plazos: %s)", ", ".join(TERMS))
 
-    rates, quality = read_market()
+    market = read_market()
+    rates, quality = market[0], market[1]
+    observed_terms = market[2] if len(market) > 2 else {}
     log.info("TNA %s  quality=%s",
              "  ".join(f"{t}={rates.get(t)}" for t in TERMS), quality)
 
@@ -615,11 +742,14 @@ def main():
 
     # Comparación con plazo fijo e inflación (se baja una vez por día).
     bench = comparacion.get_benchmarks(BENCH_FILE) if BENCHMARKS_ENABLED else None
-    known_rates = rates if quality == "ok" else latest_rates_from_history(all_rows)
+    # Para comandos y comparación: la última tasa conocida de cada plazo, con
+    # la hora en que se observó (si BYMA no respondió, no se muestra como actual).
+    known_obs = latest_observations(all_rows)
+    known_rates = {t: (o["tna"] if o else None) for t, o in known_obs.items()}
     cmp = comparacion.compare(known_rates, bench) if bench else None
 
     # Bandas 1D (se calculan aunque no haya Telegram, para el dashboard).
-    payload = build_dashboard(rates, all_rows, quality, comparison=cmp)
+    payload = build_dashboard(rates, all_rows, quality, comparison=cmp, observed_terms=observed_terms)
     band_1d = payload["kpis"]["band_1d"]
 
     if not TG_BOT_TOKEN:
@@ -627,44 +757,57 @@ def main():
     else:
         # 1) Comandos pendientes (antes de las alertas, así /umbral ya cuenta).
         if COMMANDS_ENABLED:
-            process_commands(state, users, known_rates, band_1d, all_rows, cmp)
+            process_commands(state, users, known_obs, band_1d, all_rows, cmp, now_iso, observed_terms)
 
-        if quality == "ok":
+        if quality in MARKET_OK:
             # 2) Alerta por cambio de banda (comportamiento original).
             pctls_1d = payload["pctls"]["1D"]
             spread = payload["kpis"]["spread_7d_1d"]
             notify, motivo = should_notify(band_1d, state)
             log.info("Notificar banda: %s (%s)", notify, motivo)
+            sent_ok = True
             if notify:
-                broadcast(users, lambda u: format_alert(
+                sent_ok = delivered(broadcast(users, lambda u: format_alert(
                     rates.get("1D"), rates.get("7D"), band_1d, pctls_1d, spread,
-                    u.get("capital"), rates.get("30D")))
-                state["last_notify_at"] = now_iso
-            if band_1d in ("BAJA", "ACEPTABLE", "BUENA", "EXCELENTE") and (notify or not state.get("last_band")):
+                    u.get("capital"), rates.get("30D"), observed_terms)))
+                if sent_ok:
+                    state["last_notify_at"] = now_iso
+                else:
+                    log.warning("Aviso de banda no confirmado por Telegram: se reintenta en la próxima corrida")
+            if band_1d in VALID_BANDS and sent_ok and (notify or not state.get("last_band")):
                 state["last_band"] = band_1d
 
             # 3) Alertas por umbral fijo (sólo plazos con umbral fijo).
             above, below = umbrales.effective_thresholds(ALERT_ABOVE, ALERT_BELOW, state)
-            events, state["threshold_alerts"] = umbrales.check_thresholds(
-                rates, above, below, state.get("threshold_alerts", {}), ALERT_HYSTERESIS)
+            prev_thr = state.get("threshold_alerts", {})
+            events, new_thr = umbrales.check_thresholds(
+                rates, above, below, prev_thr, ALERT_HYSTERESIS)
             log.info("Alertas por umbral fijo: %d", len(events))
-            if events:
-                broadcast(users, lambda u: umbrales.format_threshold_alert(events, u.get("capital")))
+            if events and not delivered(broadcast(users, lambda u: umbrales.format_threshold_alert(events, u.get("capital")))):
+                log.warning("Aviso por umbral no confirmado: el estado no avanza y se reintenta")
+                new_thr = prev_thr
+            state["threshold_alerts"] = new_thr
 
             # 4) Alertas adaptativas, con botones para aprender de tus respuestas.
             if ADAPTIVE_ENABLED:
                 fixed = set(above) | set(below)
                 muted = umbrales.muted_terms(state)
                 ad_terms = [t for t in TERMS if t not in fixed and t not in muted]
-                ad_events, state["adaptive_alerts"], _ = adaptativo.check_adaptive(
+                prev_ad = state.get("adaptive_alerts", {})
+                ad_events, new_ad, _ = adaptativo.check_adaptive(
                     rates, all_rows, ad_terms, state, now_ar())
                 log.info("Alertas adaptativas: %d", len(ad_events))
                 if ad_events:
                     alert_id = adaptativo.new_alert_id()
-                    adaptativo.log_alert(state, alert_id, ad_events, now_iso)
-                    broadcast(users,
-                              lambda u: adaptativo.format_adaptive_alert(ad_events, u.get("capital")),
-                              adaptativo.feedback_keyboard(alert_id))
+                    res = broadcast(users,
+                                    lambda u: adaptativo.format_adaptive_alert(ad_events, u.get("capital")),
+                                    adaptativo.feedback_keyboard(alert_id))
+                    if delivered(res):
+                        adaptativo.log_alert(state, alert_id, ad_events, now_iso)
+                    else:
+                        log.warning("Aviso adaptativo no confirmado: el estado no avanza y se reintenta")
+                        new_ad = prev_ad
+                state["adaptive_alerts"] = new_ad
 
             state.update({"last_seen_at": now_iso})
             for t in TERMS:
@@ -672,13 +815,7 @@ def main():
 
         # 5) Resumen diario al cierre.
         if DAILY_SUMMARY and resumen.summary_due(now_ar(), state, SUMMARY_AFTER_AR):
-            text = today_summary_text(all_rows, cmp)
-            if text:
-                broadcast(users, lambda u: text)
-                state["last_summary_date"] = now_ar().date().isoformat()
-                log.info("Resumen diario enviado")
-            else:
-                log.info("Resumen diario: hoy no hay datos, no se envía")
+            send_daily_summary(state, users, all_rows, cmp)
 
         write_json(STATE_FILE, state)
 
@@ -703,8 +840,19 @@ def main():
         sys.exit(1)
 
 
-def process_commands(state, users, rates, band_1d, rows, cmp):
+def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observed_terms=None):
+    """
+    obs: {plazo: {"tna", "timestamp"} | None}, la última observación de cada
+    plazo. /tasa muestra la hora del dato cuando no es de esta corrida.
+
+    El cursor de Telegram (tg_update_offset) se guarda en el mismo state.json
+    que los cambios que producen los comandos y se confirma a Telegram recién
+    en la lectura siguiente. Si el guardado falla, la próxima corrida vuelve a
+    leer los mismos mensajes sobre el estado anterior: el efecto queda
+    aplicado una sola vez.
+    """
     offset = state.get("tg_update_offset")
+    rates = {t: (o["tna"] if o else None) for t, o in obs.items()}
     updates = comandos.fetch_updates(TG_BOT_TOKEN, offset)
     if not updates:
         return
@@ -737,7 +885,10 @@ def process_commands(state, users, rates, band_1d, rows, cmp):
         "sirvio": h_feedback("up"),
         "sirvió": h_feedback("up"),
         "sensibilidad": h_sens,
-        "tasa": lambda a: comandos.format_tasa(rates, band_1d, now_ar().strftime("%H:%M")),
+        "tasa": lambda a: comandos.format_tasa(
+            rates, band_1d, now_ar().strftime("%H:%M"),
+            as_of={t: (to_ar(datetime.fromisoformat(o["timestamp"])) if o else None) for t, o in obs.items()},
+            current_iso=now_iso, observed_terms=observed_terms),
         "resumen": lambda a: today_summary_text(rows, cmp) or "Todavía no hay datos de hoy.",
         "comparar": lambda a: comparacion.format_comparison(cmp),
         "umbral": h_umbral,
@@ -763,9 +914,10 @@ def process_commands(state, users, rates, band_1d, rows, cmp):
         send_telegram(TG_BOT_TOKEN, fb["chat_id"], text)
         log.info("Feedback %s sobre aviso %s", fb["value"], fb["alert_id"])
     if next_offset is not None:
+        # Se persiste junto con los efectos de los comandos (state.json). No se
+        # confirma a Telegram acá: la confirmación es la lectura de la próxima
+        # corrida con este offset ya guardado.
         state["tg_update_offset"] = next_offset
-        # Confirma a Telegram que ya se leyeron, por si el commit del estado falla.
-        comandos.fetch_updates(TG_BOT_TOKEN, next_offset)
 
 
 if __name__ == "__main__":
