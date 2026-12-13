@@ -1,85 +1,124 @@
 # PSA Caución Bot
 
-> Monitoreo automatizado de tasas de caución BYMA con alertas inteligentes vía Telegram y dashboard en tiempo real.
+Sigue las tasas de caución en pesos de BYMA a 1, 7 y 30 días, te avisa por Telegram cuando pasa algo que te interesa y publica un dashboard en GitHub Pages. Corre entero en GitHub Actions: no necesita servidor ni servicios pagos.
 
 [![Workflow](https://github.com/mellialiaga/psa-caucion-bot/actions/workflows/update-dashboard.yml/badge.svg)](https://github.com/mellialiaga/psa-caucion-bot/actions/workflows/update-dashboard.yml)
+[![Tests](https://github.com/mellialiaga/psa-caucion-bot/actions/workflows/tests.yml/badge.svg)](https://github.com/mellialiaga/psa-caucion-bot/actions/workflows/tests.yml)
 [![Dashboard](https://img.shields.io/badge/dashboard-live-brightgreen)](https://mellialiaga.github.io/psa-caucion-bot/)
 [![Python](https://img.shields.io/badge/python-3.11-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+
+**[→ Ver el dashboard](https://mellialiaga.github.io/psa-caucion-bot/)**
 
 ---
 
-## ¿Qué es?
+## Qué hace
 
-**PSA Caución Bot** es un sistema serverless que monitorea las tasas de caución a 1, 7 y 30 días de BYMA cada 10 minutos durante el horario de mercado, clasifica la oportunidad por bandas percentílicas y envía alertas a Telegram **sólo cuando hay algo accionable**. Sin suscripciones, sin infraestructura propia: corre 100% en GitHub Actions y publica el dashboard en GitHub Pages.
+Cada 10 minutos, de lunes a viernes entre las 11:00 y las 17:50 hs de Argentina, el bot:
 
----
+1. Lee las cauciones de la API pública de BYMA y toma la TNA de 1, 7 y 30 días.
+2. Guarda la lectura en un histórico (`docs/data/history.csv`).
+3. Arma el `dashboard.json` que usa la página.
+4. Manda por Telegram lo que corresponda y contesta los comandos pendientes.
+5. Commitea los datos al repo, y GitHub Pages actualiza el dashboard.
 
-## Características
+### Avisos por Telegram
 
-| Funcionalidad | Detalle |
+| Aviso | Cuándo llega |
 |---|---|
-| **Scraping BYMA** | POST autenticado a la API pública de BYMA con reintentos automáticos (3 intentos, 5 s entre intentos) |
-| **Clasificación por bandas** | Percentiles p40 / p60 / p75 sobre ventana de 60 días: `BAJA`, `ACEPTABLE`, `BUENA`, `EXCELENTE` |
-| **Alertas inteligentes** | Notifica en cambio de banda siempre; entre cambios, respeta dedup de 30 min |
-| **Spread 7D–1D** | Detecta automáticamente cuando el plazo largo supera el umbral configurable |
-| **Multi-usuario** | Soporta lista de destinatarios con capital individual para estimar renta diaria |
-| **Histórico append-only** | CSV con todas las lecturas; base para los percentiles y el dashboard |
-| **Alertas por umbral** | Avisa cuando la tasa de un plazo (1D, 7D, 30D) llega a un valor o cae por debajo de otro. Configurable por variable o con `/umbral` |
-| **Resumen diario** | Al cierre (desde las 17:00 AR) manda la tasa de cada plazo, el rango del día y la variación contra el día hábil anterior |
-| **Caución vs plazo fijo e inflación** | Rendimiento en 30 días de cada plazo contra el plazo fijo promedio y la última inflación mensual (ArgentinaDatos) |
-| **Comandos en Telegram** | `/tasa`, `/resumen`, `/comparar`, `/umbral`, `/ayuda` |
-| **Dashboard web** | GitHub Pages con series de tiempo, KPIs, percentiles, evolución por semana y por mes, umbrales y comparación |
+| **Alerta por umbral** | Cuando la TNA de un plazo llega al valor que elegiste (por defecto 28 % en 1D, 7D y 30D) o cae por debajo de otro, si lo configuraste. Avisa una vez por cruce y no repite hasta que la tasa se aleja 0,5 pts del umbral. |
+| **Resumen diario** | En la primera corrida desde las 17:00 de cada día hábil: cierre de cada plazo, rango del día, variación contra el día hábil anterior y comparación con plazo fijo. |
+| **Cambio de banda** | Cuando la tasa de 1D cambia de banda según los percentiles de los últimos 60 días: `BAJA` (< p40), `ACEPTABLE`, `BUENA` (≥ p60), `EXCELENTE` (≥ p75). Hace falta un mínimo de 20 lecturas para calcularlas. |
 
----
-
-## Arquitectura
+Ejemplo de alerta por umbral:
 
 ```
-GitHub Actions (cron: cada 10 min, lun–vie 11:00–17:00 AR)
-        │
-        ▼
-caucion_alerta.py
-        │
-        ├── make_byma_session()                   # Inicializa sesión HTTP con cookies
-        ├── fetch_byma_cauciones_with_retry()     # Scraping con reintentos
-        ├── parse_rates()                         # Extrae TNA 1D y 7D
-        ├── append_history()                      # Escribe docs/data/history.csv
-        ├── build_dashboard()                     # Genera docs/data/dashboard.json
-        │       └── compute_percentiles() → classify_band()
-        └── should_notify() → send_telegram()
-                │
-                ▼
-        Alertas Telegram + commit de datos → GitHub Pages
+PSA Caucion Bot · Alerta de tasa
+Hora: 14:00 hs AR
+
+📈 1D llegó a 28.40% TNA (tu umbral: 28.00% o más)
+📈 30D llegó a 29.10% TNA (tu umbral: 28.00% o más)
+
+Cambialo con /umbral
 ```
 
----
+Ejemplo de resumen diario:
 
-## Setup
+```
+PSA Caucion Bot · Cierre 14/12
 
-### Prerrequisitos
+🔺 1D: 27.60% TNA (+1.35 pts vs 11/12)
+     rango del día 27.60% – 28.40%
+🔻 7D: 25.80% TNA (-0.38 pts vs 11/12)
+     rango del día 25.80% – 27.90%
 
-- Cuenta GitHub con Actions habilitado
-- Bot de Telegram (`@BotFather` → `/newbot`) y el `chat_id` de cada destinatario
-
-### 1. Fork o clone
-
-```bash
-git clone https://github.com/mellialiaga/psa-caucion-bot.git
-cd psa-caucion-bot
+Caución vs plazo fijo e inflación (en 30 días)
+Plazo fijo 30d: 19.83% TNA promedio → 1.63% en el mes
+Inflación estimada: 2.20% mensual (dato 10/2026)
+1D: 2.29% en 30 días ✅ le gana al plazo fijo
 ```
 
-### 2. Configurar Secrets
+### Comandos de Telegram
 
-En el repo: **Settings → Secrets and variables → Actions → New repository secret**
-
-| Secret | Descripción |
+| Comando | Qué contesta |
 |---|---|
-| `TG_BOT_TOKEN` | Token del bot de Telegram |
-| `TG_CHAT_ID` | Chat ID del destinatario (modo single-user) |
-| `USERS_JSON` | Lista JSON de usuarios (modo multi-user, ver abajo) |
+| `/tasa` | Tasas actuales de 1D, 7D y 30D, con la banda de 1D |
+| `/resumen` | Cómo viene el día contra el día hábil anterior |
+| `/comparar` | Caución contra plazo fijo e inflación, con el rendimiento real |
+| `/umbral` | Muestra los umbrales actuales |
+| `/umbral 1D 30` | Avisa cuando 1D llegue a 30 % o más |
+| `/umbral 7D baja 25` | Avisa cuando 7D caiga a 25 % o menos |
+| `/umbral 30D off` | Apaga los avisos de 30D |
+| `/umbral reset` | Vuelve a los umbrales configurados en el workflow |
+| `/ayuda` | Lista de comandos |
 
-**Modo multi-usuario** — formato de `USERS_JSON`:
+**Los comandos no se contestan al instante.** El bot no tiene un servidor prendido todo el tiempo: lee los mensajes pendientes en cada corrida programada y los contesta ahí. La respuesta llega en hasta 10 minutos y sólo en el horario de mercado. Telegram guarda los mensajes pendientes 24 horas, así que un comando mandado el fin de semana se pierde. Para respuestas inmediatas haría falta un servidor con webhook, por ejemplo una función gratuita en Vercel o Cloudflare.
+
+El bot sólo contesta a los chats configurados en `TG_CHAT_ID` o `USERS_JSON` e ignora al resto.
+
+### Comparación con plazo fijo e inflación
+
+Para cada plazo calcula cuánto rinde en 30 días renovando al mismo plazo y lo compara con:
+
+- **Plazo fijo:** promedio de la TNA a 30 días para clientes de los bancos que publica [ArgentinaDatos](https://argentinadatos.com).
+- **Inflación estimada:** el último dato mensual del INDEC, también de ArgentinaDatos.
+
+Los datos se bajan una vez por día y se guardan en `docs/data/benchmarks.json`. Si la fuente falla, se usa el último dato bueno. Los dos valores se pueden fijar a mano (por ejemplo, con la inflación esperada del REM del BCRA) con `PLAZO_FIJO_TNA` e `INFLACION_MENSUAL_EST`. Los rendimientos son brutos, sin comisiones ni impuestos.
+
+### Dashboard
+
+La página en GitHub Pages muestra:
+
+- La TNA actual de 1D, 7D y 30D, la banda de 1D y los umbrales de alerta.
+- El histórico de cada plazo, con los umbrales dibujados como líneas punteadas.
+- El spread entre 7D y 1D.
+- La evolución **por semana y por mes**: promedio, mínimo, máximo y cierre de cada período.
+- La distribución de 1D en los últimos 60 días con los percentiles p40, p60 y p75.
+- Los cambios de banda de 1D.
+- La tabla de comparación con plazo fijo e inflación.
+
+Se puede filtrar por rango (7 a 180 días) y por plazo.
+
+---
+
+## Puesta en marcha
+
+### 1. Bot de Telegram
+
+1. Creá el bot con [@BotFather](https://t.me/BotFather) (`/newbot`) y guardá el token.
+2. Mandale cualquier mensaje al bot y buscá tu `chat_id` (por ejemplo, con [@userinfobot](https://t.me/userinfobot)).
+3. Si el bot tiene un webhook configurado, los comandos no se van a leer. Se borra abriendo `https://api.telegram.org/bot<TOKEN>/deleteWebhook`.
+
+### 2. Secrets del repo
+
+En **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secret | Para qué |
+|---|---|
+| `TG_BOT_TOKEN` | Token del bot de Telegram. Sin él, el bot sólo junta datos y arma el dashboard. |
+| `TG_CHAT_ID` | Chat que recibe los avisos y puede usar comandos (un solo usuario). |
+| `USERS_JSON` | Opcional. Lista de varios destinatarios; si existe, reemplaza a `TG_CHAT_ID`. |
+
+Formato de `USERS_JSON` (el capital se usa para estimar la renta diaria):
 
 ```json
 [
@@ -88,123 +127,103 @@ En el repo: **Settings → Secrets and variables → Actions → New repository 
 ]
 ```
 
-> Si `USERS_JSON` está definido, tiene precedencia sobre `TG_CHAT_ID`.
+### 3. Activar el workflow
 
-### 3. Habilitar GitHub Pages
+En la pestaña **Actions**, abrí **Update dashboard (BYMA + history)** y, si dice que está desactivado, tocá **Enable workflow**. GitHub apaga los workflows programados de un repo después de 60 días sin actividad, así que puede hacer falta volver a activarlo.
 
-**Settings → Pages → Source: Deploy from a branch → Branch: `main` / `docs`**
+Para probarlo a mano: **Run workflow** en esa misma pantalla.
 
-El dashboard queda en `https://<usuario>.github.io/<repo>/`.
+### 4. Activar GitHub Pages
+
+**Settings → Pages → Source: Deploy from a branch → Branch: `main`, carpeta `/docs`.**
+
+El dashboard queda en `https://<usuario>.github.io/psa-caucion-bot/`.
 
 ---
 
-## Variables de entorno opcionales
+## Horario
 
-| Variable | Default | Descripción |
+El workflow corre con el cron `*/10 14-20 * * 1-5` (UTC), o sea cada 10 minutos de lunes a viernes entre las 11:00 y las 17:50 hs de Argentina. GitHub puede demorar las corridas programadas varios minutos cuando tiene mucha carga.
+
+También corre cuando se hace push a `main` de un cambio en el código, en `requirements.txt` o en el workflow. Un push a otra rama no lo dispara, para que una prueba no mande mensajes reales.
+
+---
+
+## Configuración
+
+Todo se cambia en el bloque `env` del paso **Run bot** de `.github/workflows/update-dashboard.yml`.
+
+### Alertas y resumen
+
+| Variable | Valor actual | Qué hace |
 |---|---|---|
-| `PCTL_WINDOW_DAYS` | `60` | Días de historial para calcular percentiles |
-| `MIN_POINTS_FOR_PCTLS` | `20` | Mínimo de puntos para activar percentiles |
-| `LOOKBACK_DAYS` | `180` | Ventana de datos mostrada en el dashboard |
-| `SPREAD_ALERT_MIN` | `0.50` | Umbral de spread 7D–1D para destacar en la alerta |
-| `NOTIFY_ON_BAND_CHANGE_ONLY` | `1` | `1` = notifica sólo en cambio de banda; `0` = siempre |
-| `DEDUP_MINUTES` | `30` | Minutos de silencio entre notificaciones (sin cambio de banda) |
-| `TERMS` | `1,7,30` | Plazos a seguir, en días. 1D toma el plazo más corto hasta 4 días (viernes y feriados); el resto, el exacto o el más cercano (±15 %) |
 | `ALERT_ABOVE` | `1D=28,7D=28,30D=28` | Avisa cuando la TNA del plazo llega a ese valor o más |
-| `ALERT_BELOW` | *(vacío)* | Avisa cuando la TNA del plazo cae a ese valor o menos, ej. `7D=24` |
+| `ALERT_BELOW` | *(vacío)* | Avisa cuando la TNA cae a ese valor o menos, ej. `7D=24,30D=25` |
 | `ALERT_HYSTERESIS` | `0.5` | Puntos que la tasa tiene que alejarse del umbral para volver a avisar |
-| `DAILY_SUMMARY` | `1` | `1` = manda el resumen diario |
-| `SUMMARY_AFTER_AR` | `17:00` | Hora AR desde la que sale el resumen (una vez por día hábil) |
-| `COMMANDS_ENABLED` | `1` | `1` = lee y contesta comandos de Telegram |
-| `BENCHMARKS_ENABLED` | `1` | `1` = compara contra plazo fijo e inflación |
-| `PLAZO_FIJO_TNA` | *(vacío)* | Fija a mano la TNA del plazo fijo (si no, promedio de bancos de ArgentinaDatos) |
-| `INFLACION_MENSUAL_EST` | *(vacío)* | Fija a mano la inflación mensual estimada, ej. el dato del REM (si no, último dato INDEC de ArgentinaDatos) |
-| `DRY_RUN` | `0` | `1` = imprime los mensajes en el log en vez de mandarlos |
+| `DAILY_SUMMARY` | `1` | `1` manda el resumen diario, `0` lo apaga |
+| `SUMMARY_AFTER_AR` | `17:00` | Hora de Argentina desde la que sale el resumen |
+| `NOTIFY_ON_BAND_CHANGE_ONLY` | `1` | `1` avisa por banda sólo cuando cambia; `0` avisa en cada corrida, respetando `DEDUP_MINUTES` |
+| `DEDUP_MINUTES` | `30` | Minutos mínimos entre avisos de banda sin cambio |
+| `SPREAD_ALERT_MIN` | `0.50` | Spread 7D–1D a destacar |
+
+Los umbrales que se cambian con `/umbral` se guardan en `docs/data/state.json` y tienen prioridad sobre `ALERT_ABOVE` y `ALERT_BELOW` hasta que mandes `/umbral reset`.
+
+### Datos y comparación
+
+| Variable | Valor actual | Qué hace |
+|---|---|---|
+| `TERMS` | `1,7,30` | Plazos a seguir, en días |
+| `TERM_TOLERANCE_PCT` | `15` | Si BYMA no lista el plazo exacto, toma el más cercano dentro de ese margen. 1D siempre toma el plazo más corto hasta 4 días, porque los viernes y antes de feriados no hay caución a 1 día. |
+| `PCTL_WINDOW_DAYS` | `60` | Días de historial para los percentiles |
+| `MIN_POINTS_FOR_PCTLS` | `20` | Lecturas mínimas para calcular bandas |
+| `LOOKBACK_DAYS` | `180` | Días de historial que muestra el dashboard |
+| `COMMANDS_ENABLED` | `1` | `1` lee y contesta comandos de Telegram |
+| `BENCHMARKS_ENABLED` | `1` | `1` compara contra plazo fijo e inflación |
+| `PLAZO_FIJO_TNA` | *(vacío)* | Fija a mano la TNA del plazo fijo, ej. `20` |
+| `INFLACION_MENSUAL_EST` | *(vacío)* | Fija a mano la inflación mensual estimada, ej. `2.1` |
+| `DRY_RUN` | *(vacío)* | `1` escribe los mensajes en el log en vez de mandarlos |
 
 ---
 
-## Comandos de Telegram
+## Cómo está armado
 
-| Comando | Qué hace |
-|---|---|
-| `/tasa` | Tasas actuales de 1D, 7D y 30D |
-| `/resumen` | Cómo viene el día contra el día hábil anterior |
-| `/comparar` | Caución vs plazo fijo e inflación, en 30 días |
-| `/umbral` | Muestra los umbrales. `/umbral 1D 30`, `/umbral 7D baja 25`, `/umbral 30D off`, `/umbral reset` |
-| `/ayuda` | Lista de comandos |
-
-> **Importante:** el bot corre en GitHub Actions, no en un servidor siempre prendido. Por eso **no contesta al instante**: lee los mensajes en cada corrida programada (cada 10 minutos, lunes a viernes de 11 a 17 hs AR) y los contesta ahí. Telegram guarda los mensajes pendientes 24 horas, así que un comando del fin de semana se pierde. Para respuestas inmediatas hace falta un servidor con webhook (por ejemplo, una función gratuita en Vercel o Cloudflare). Sólo contesta a los chats de `TG_CHAT_ID` / `USERS_JSON`; si el bot tiene un webhook configurado, los comandos no se leen.
+```
+psa-caucion-bot/
+├── caucion_alerta.py        # Corrida principal: BYMA → histórico → dashboard → Telegram
+├── umbrales.py              # Alertas por umbral
+├── resumen.py               # Resumen diario
+├── comparacion.py           # Plazo fijo e inflación (ArgentinaDatos)
+├── comandos.py              # Comandos de Telegram (getUpdates)
+├── agregados.py             # Promedios por semana y por mes
+├── comun.py                 # Hora AR, JSON y envío a Telegram
+├── requirements.txt         # requests
+├── tests/                   # Pruebas con datos simulados
+├── scripts/simular.py       # Simulación de punta a punta, sin Telegram real
+├── .github/workflows/
+│   ├── update-dashboard.yml # Corrida programada + commit de datos
+│   └── tests.yml            # Pruebas en cada pull request
+└── docs/                    # GitHub Pages
+    ├── index.html           # Dashboard
+    └── data/                # Lo genera el bot
+        ├── history.csv      # Todas las lecturas
+        ├── dashboard.json   # Datos del dashboard
+        ├── benchmarks.json  # Plazo fijo e inflación del día
+        └── state.json       # Último aviso, umbrales, resumen enviado, comandos leídos
+```
 
 ---
 
 ## Pruebas
 
 ```bash
+pip install -r requirements.txt
 python -m unittest discover -s tests -v   # pruebas con datos simulados
-python scripts/simular.py /tmp/psa-sim    # simulación de punta a punta, sin Telegram real
-python -m http.server -d /tmp/psa-sim     # ver el dashboard simulado en http://localhost:8000
+python scripts/simular.py /tmp/psa-sim    # corre el bot dos veces con datos inventados y muestra los mensajes
+python -m http.server -d /tmp/psa-sim     # dashboard simulado en http://localhost:8000
 ```
+
+Ninguna de las dos llama a BYMA, a ArgentinaDatos ni a Telegram.
 
 ---
 
-## Ejemplo de alerta Telegram
-
-```
-PSA Caucion Bot
-Hora: 14:30 hs AR
-
-[BUENA] 1D: 38.50% TNA
-7D: 40.10% TNA
-Spread 7D-1D: +1.60%
-
-Percentiles 60d (n=87):
-   p40=35.20%  p60=38.00%  p75=41.50%
-
-Renta diaria est.: $5,274
-```
-
----
-
-## Estructura del repositorio
-
-```
-psa-caucion-bot/
-├── caucion_alerta.py               # Script principal
-├── umbrales.py                     # Alertas por umbral
-├── resumen.py                      # Resumen diario
-├── comparacion.py                  # Plazo fijo e inflación (ArgentinaDatos)
-├── comandos.py                     # Comandos de Telegram
-├── agregados.py                    # Promedios por semana y mes
-├── comun.py                        # Utilidades compartidas
-├── tests/                          # Pruebas con datos simulados
-├── scripts/simular.py              # Simulación de punta a punta
-├── requirements.txt                # requests>=2.31.0
-├── .github/
-│   └── workflows/
-│       ├── update-dashboard.yml   # Cron + commit de datos
-│       └── tests.yml              # Pruebas en cada PR
-└── docs/
-    ├── index.html                  # Dashboard (GitHub Pages)
-    └── data/
-        ├── dashboard.json          # Generado en cada run
-        ├── history.csv             # Histórico append-only
-        ├── benchmarks.json         # Plazo fijo e inflación (caché diario)
-        └── state.json              # Estado de avisos, umbrales y comandos
-```
-
----
-
-## Dashboard
-
-**[→ Ver dashboard en vivo](https://mellialiaga.github.io/psa-caucion-bot/)**
-
-Muestra TNA 1D / 7D actual, banda de mercado, percentiles del período y series históricas interactivas. Se actualiza automáticamente con cada ejecución del workflow.
-
----
-
-## Licencia
-
-MIT — libre uso, modificación y distribución con atribución.
-
----
-
-> Desarrollado por [@mellialiaga](https://github.com/mellialiaga). Las tasas mostradas provienen de la API pública de BYMA y son de carácter informativo. No constituyen asesoramiento financiero.
+> Desarrollado por [@mellialiaga](https://github.com/mellialiaga). Las tasas vienen de la API pública de BYMA y los datos de plazo fijo e inflación de ArgentinaDatos. Son informativos y no constituyen asesoramiento financiero.
