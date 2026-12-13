@@ -422,13 +422,12 @@ def get_users():
 def format_alert(tna_1d, tna_7d, band, pctls, spread, capital):
     hora = now_ar().strftime("%H:%M")
     lines = ["<b>PSA Caucion Bot</b>", f"Hora: {hora} hs AR", ""]
-    band_emoji = {"EXCELENTE": "EXCELENTE", "BUENA": "BUENA", "ACEPTABLE": "ACEPTABLE", "BAJA": "BAJA"}.get(band, band)
     if tna_1d is not None:
-        lines.append(f"[{band_emojh}] <b>1D:</b> {tna_1d:.2f}% TNA")
+        lines.append(f"[{band}] <b>1D:</b> {tna_1d:.2f}% TNA")
     if tna_7d is not None:
         lines.append(f"<b>7D:</b> {tna_7d:.2f}% TNA")
     if spread is not None:
-        lines.append(f"<b>Spread 7D-1D:</b> {spread:+2f}%")
+        lines.append(f"<b>Spread 7D-1D:</b> {spread:+.2f}%")
 
     p40 = pctls.get("p40")
     if p40 is not None:
@@ -438,7 +437,7 @@ def format_alert(tna_1d, tna_7d, band, pctls, spread, capital):
 
     if capital and tna_1d is not None:
         renta = capital * tna_1d / 100 / 365
-        lines += ["", f"Renta diaria est.: k{renta:,.0f}"]
+        lines += ["", f"Renta diaria est.: ${renta:,.0f}"]
 
     return "\n".join(lines)
 
@@ -447,7 +446,11 @@ def should_notify(band_1d, state):
     prev_band = state.get("last_band", "")
     last_iso = state.get("last_notify_at", "")
 
-    # FIX: cambio de banda siempre notifica, sin importar el dedup
+    # Primera ejecución con bandas calculadas: avisa una vez para fijar la banda inicial.
+    if not prev_band and band_1d in ("BAJA", "ACEPTABLE", "BUENA", "EXCELENTE"):
+        return True, f"banda inicial: {band_1d}"
+
+    # Cambio de banda siempre notifica, sin importar el dedup
     if prev_band and band_1d != prev_band:
         return True, f"cambio de banda: {prev_band} -> {band_1d}"
 
@@ -456,7 +459,7 @@ def should_notify(band_1d, state):
         try:
             diff = datetime.now(timezone.utc) - datetime.fromisoformat(last_iso)
             if diff.total_seconds() < DEDUP_MINUTES * 60:
-                return False, f"dedup ({int(diff.total_seconds()/60)}m < {DEDUM_MINUTES}m)"
+                return False, f"dedup ({int(diff.total_seconds()/60)}m < {DEDUP_MINUTES}m)"
         except Exception:
             pass
 
@@ -540,9 +543,14 @@ def main():
                 ok = send_telegram(TG_BOT_TOKEN, chat_id, texto)
                 log.info("Telegram -> %s: %s", user.get("name", chat_id), "OK" if ok else "FAIL")
 
-            state.update({"last_band": band_1d, "last_notify_at": now_iso,
-                          "last_1d": tna_1d, "last_7d": tna_7d})
-            write_json(STATE_FILE, state)
+            state.update({"last_notify_at": now_iso})
+
+        # El estado se guarda en cada lectura válida (no solo al avisar), así el
+        # próximo cambio de banda se detecta aunque esta vez no hubo aviso.
+        if band_1d in ("BAJA", "ACEPTABLE", "BUENA", "EXCELENTE") and (notify or not state.get("last_band")):
+            state["last_band"] = band_1d
+        state.update({"last_1d": tna_1d, "last_7d": tna_7d, "last_seen_at": now_iso})
+        write_json(STATE_FILE, state)
 
     log.info("quality=%s | 1D=%s | 7D=%s | band=%s | rows=%d",
              quality, tna_1d, tna_7d, payload["kpis"]["band_1d"], len(all_rows))
