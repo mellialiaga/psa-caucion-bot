@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-13T21:03:19+00:00",
+  "generated_at": "2026-12-14T02:33:48+00:00",
   "quality": "no_data",
   "meta": {
     "csv_path": "docs/data/history.csv",
@@ -14,7 +14,7 @@
   },
   "kpis": {
     "updated_at": null,
-    "checked_at": "2026-12-13T21:03:19+00:00",
+    "checked_at": "2026-12-14T02:33:48+00:00",
     "quality": "no_data",
     "as_of": {
       "1D": null,
@@ -60,10 +60,6 @@
       "7D": [],
       "30D": []
     }
-  },
-  "thresholds": {
-    "sube": {},
-    "baja": {}
   },
   "comparison": {
     "plazo_fijo_tna": 20.83,
@@ -115,7 +111,6 @@
       }
     },
     "window_days": 28,
-    "hour": 18,
-    "feedback": {}
+    "hour": 23
   }
 }
