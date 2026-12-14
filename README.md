@@ -2,12 +2,12 @@
 
 Sigue las tasas de caución en pesos de BYMA a 1, 7 y 30 días, te avisa por Telegram cuando pasa algo que te interesa y publica un dashboard en GitHub Pages. Corre entero en GitHub Actions: no necesita servidor ni servicios pagos.
 
-[![Workflow](https://github.com/mellialiaga/psa-caucion-bot/actions/workflows/update-dashboard.yml/badge.svg)](https://github.com/mellialiaga/psa-caucion-bot/actions/workflows/update-dashboard.yml)
-[![Tests](https://github.com/mellialiaga/psa-caucion-bot/actions/workflows/tests.yml/badge.svg)](https://github.com/mellialiaga/psa-caucion-bot/actions/workflows/tests.yml)
-[![Dashboard](https://img.shields.io/badge/dashboard-live-brightgreen)](https://mellialiaga.github.io/psa-caucion-bot/)
+[![Workflow](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/update-dashboard.yml/badge.svg)](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/update-dashboard.yml)
+[![Tests](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/tests.yml/badge.svg)](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/tests.yml)
+[![Dashboard](https://img.shields.io/badge/dashboard-live-brightgreen)](https://mellialiaga.github.io/ars-repo-rate-alerts/)
 [![Python](https://img.shields.io/badge/python-3.11-blue)](https://www.python.org/)
 
-**[→ Ver el dashboard](https://mellialiaga.github.io/psa-caucion-bot/)**
+**[→ Ver el dashboard](https://mellialiaga.github.io/ars-repo-rate-alerts/)**
 
 ---
 
@@ -158,7 +158,7 @@ Para probarlo a mano: **Run workflow** en esa misma pantalla.
 
 **Settings → Pages → Source: Deploy from a branch → Branch: `main`, carpeta `/docs`.**
 
-El dashboard queda en `https://<usuario>.github.io/psa-caucion-bot/`.
+El dashboard queda en `https://<usuario>.github.io/ars-repo-rate-alerts/`.
 
 ---
 
@@ -227,7 +227,7 @@ Los cambios hechos con `/umbral` se guardan cifrados en `data/state.enc` y tiene
 ## Cómo está armado
 
 ```
-psa-caucion-bot/
+ars-repo-rate-alerts/
 ├── caucion_alerta.py        # Corrida principal: BYMA → histórico → dashboard → Telegram
 ├── adaptativo.py            # Tasa fuera de lo normal y aprendizaje con tus respuestas
 ├── umbrales.py              # Umbrales fijos
