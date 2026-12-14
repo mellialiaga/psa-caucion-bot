@@ -197,7 +197,9 @@ def fetch_byma_cauciones_with_retry(session, max_retries=3, fetch=None, wait=5):
 
 
 def normalize_term(row):
-    for field in ("plazo", "term", "termDays", "days", "denominationTerm", "plazoDias"):
+    # BYMA hoy manda el plazo en "daysToMaturity"; los otros nombres quedan
+    # por compatibilidad con formatos anteriores.
+    for field in ("plazo", "term", "termDays", "days", "daysToMaturity", "denominationTerm", "plazoDias"):
         val = row.get(field)
         if val is not None:
             try:
@@ -207,8 +209,27 @@ def normalize_term(row):
     return None
 
 
+# Cauciones en dólares que BYMA mezcla en la misma respuesta (por ejemplo
+# "CABLE-1512-U-CT-EXT"). El bot sigue la caución en pesos, así que se
+# descartan para no mezclar tasas en dólares con tasas en pesos.
+DOLLAR_CCY = {"EXT", "USD", "US$", "U$S", "MEP", "CCL", "D", "C"}
+DOLLAR_UNDERLYING = {"CABLE", "MEP", "DOLAR", "DOLARES", "USD", "CCL"}
+
+
+def is_peso_caucion(row):
+    ccy = str(row.get("denominationCcy") or "").strip().upper()
+    under = str(row.get("underlyingSymbol") or "").strip().upper()
+    if ccy in DOLLAR_CCY or under in DOLLAR_UNDERLYING:
+        return False
+    return True
+
+
 def normalize_tna(row):
-    for field in ("tna", "rate", "interestRate", "tasaNominalAnual", "annualRate", "lastPrice"):
+    # Formato actual de BYMA: "vwap" (promedio ponderado del día) y, si no
+    # hubo, el último operado ("trade") o el precio de cierre. Vienen como
+    # fracción (0.30) o en % (30.0); abajo se pasan a %.
+    for field in ("tna", "rate", "interestRate", "tasaNominalAnual", "annualRate", "lastPrice",
+                  "vwap", "trade", "settlementPrice", "closingPrice"):
         val = row.get(field)
         if val is not None:
             try:
@@ -252,7 +273,13 @@ def parse_rates(rows, terms_days=None, observed=None):
     """
     terms_days = terms_days or TERMS_DAYS
     buckets = {}
+    kinds = sorted({(str(r.get("underlyingSymbol") or "-"), str(r.get("denominationCcy") or "-"))
+                    for r in rows if isinstance(r, dict)})
+    if kinds and kinds != [("-", "-")]:
+        log.info("Tipos de caución en la respuesta (activo, moneda): %s", kinds)
     for row in rows:
+        if not is_peso_caucion(row):
+            continue
         plazo = normalize_term(row)
         tna = normalize_tna(row)
         if plazo is None or tna is None or tna <= 0:
