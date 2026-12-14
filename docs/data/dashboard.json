@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14T02:33:48+00:00",
+  "generated_at": "2026-12-14T14:51:29+00:00",
   "quality": "no_data",
   "meta": {
     "csv_path": "docs/data/history.csv",
@@ -14,7 +14,7 @@
   },
   "kpis": {
     "updated_at": null,
-    "checked_at": "2026-12-14T02:33:48+00:00",
+    "checked_at": "2026-12-14T14:51:29+00:00",
     "quality": "no_data",
     "as_of": {
       "1D": null,
@@ -111,6 +111,6 @@
       }
     },
     "window_days": 28,
-    "hour": 23
+    "hour": 11
   }
 }
