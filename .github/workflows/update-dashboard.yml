@@ -4,7 +4,7 @@ on:
   workflow_dispatch: {}
   schedule:
     # Lun–Vie cada 10 minutos entre las 11 y 17 hs AR (14:00–20:00 UTC)
-    - cron: "*/10 14-20 * * 1-5"
+    -   cron: "7-59/10 14-20 * * 1-5"
   push:
     # Sólo en main: así un push a una rama de prueba no corre el bot con los
     # secretos reales ni manda mensajes de Telegram.
