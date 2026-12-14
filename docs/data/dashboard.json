@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-14T14:51:29+00:00",
-  "quality": "no_data",
+  "generated_at": "2026-12-14T14:54:16+00:00",
+  "quality": "ok",
   "meta": {
     "csv_path": "docs/data/history.csv",
-    "total_rows": 0,
+    "total_rows": 3,
     "pctl_window_days": 60,
     "lookback_days": 180,
     "terms": [
@@ -13,13 +13,13 @@
     ]
   },
   "kpis": {
-    "updated_at": null,
-    "checked_at": "2026-12-14T14:51:29+00:00",
-    "quality": "no_data",
+    "updated_at": "2026-12-14T14:54:16+00:00",
+    "checked_at": "2026-12-14T14:54:16+00:00",
+    "quality": "ok",
     "as_of": {
-      "1D": null,
-      "7D": null,
-      "30D": null
+      "1D": "2026-12-14T14:54:16+00:00",
+      "7D": "2026-12-14T14:54:16+00:00",
+      "30D": "2026-12-14T14:54:16+00:00"
     },
     "observed_terms": {},
     "source": "BYMA",
@@ -28,37 +28,124 @@
       "7D",
       "30D"
     ],
-    "last_1d": null,
-    "last_7d": null,
-    "spread_7d_1d": null,
-    "band_1d": "N/A",
-    "n_1d_60d": 0,
-    "last_30d": null
+    "last_1d": 23.8176,
+    "last_7d": 24.1528,
+    "spread_7d_1d": 0.34,
+    "band_1d": "SIN_HISTORICO",
+    "n_1d_60d": 1,
+    "last_30d": 25.6643
   },
   "pctls": {
     "1D": {
-      "n": 0
+      "n": 1
     }
   },
   "data": {
     "series": {
-      "1D": [],
-      "7D": [],
-      "30D": [],
-      "spread_7d_1d": []
+      "1D": [
+        {
+          "t": "2026-12-14T14:54:16+00:00",
+          "v": 23.8176
+        }
+      ],
+      "7D": [
+        {
+          "t": "2026-12-14T14:54:16+00:00",
+          "v": 24.1528
+        }
+      ],
+      "30D": [
+        {
+          "t": "2026-12-14T14:54:16+00:00",
+          "v": 25.6643
+        }
+      ],
+      "spread_7d_1d": [
+        {
+          "t": "2026-12-14T14:54:16+00:00",
+          "v": 0.34
+        }
+      ]
     },
-    "last": {}
+    "last": {
+      "1D": 23.8176,
+      "7D": 24.1528,
+      "30D": 25.6643,
+      "spread_7d_1d": 0.34,
+      "updated_at": "2026-12-14T14:54:16+00:00",
+      "source": "BYMA"
+    }
   },
   "aggregates": {
     "weekly": {
-      "1D": [],
-      "7D": [],
-      "30D": []
+      "1D": [
+        {
+          "period": "2026-S51",
+          "start": "2026-12-14",
+          "avg": 23.82,
+          "min": 23.82,
+          "max": 23.82,
+          "close": 23.82,
+          "n": 1
+        }
+      ],
+      "7D": [
+        {
+          "period": "2026-S51",
+          "start": "2026-12-14",
+          "avg": 24.15,
+          "min": 24.15,
+          "max": 24.15,
+          "close": 24.15,
+          "n": 1
+        }
+      ],
+      "30D": [
+        {
+          "period": "2026-S51",
+          "start": "2026-12-14",
+          "avg": 25.66,
+          "min": 25.66,
+          "max": 25.66,
+          "close": 25.66,
+          "n": 1
+        }
+      ]
     },
     "monthly": {
-      "1D": [],
-      "7D": [],
-      "30D": []
+      "1D": [
+        {
+          "period": "2026-12",
+          "start": "2026-12-01",
+          "avg": 23.82,
+          "min": 23.82,
+          "max": 23.82,
+          "close": 23.82,
+          "n": 1
+        }
+      ],
+      "7D": [
+        {
+          "period": "2026-12",
+          "start": "2026-12-01",
+          "avg": 24.15,
+          "min": 24.15,
+          "max": 24.15,
+          "close": 24.15,
+          "n": 1
+        }
+      ],
+      "30D": [
+        {
+          "period": "2026-12",
+          "start": "2026-12-01",
+          "avg": 25.66,
+          "min": 25.66,
+          "max": 25.66,
+          "close": 25.66,
+          "n": 1
+        }
+      ]
     }
   },
   "comparison": {
@@ -71,24 +158,24 @@
     "rows": [
       {
         "term": "1D",
-        "tna": null,
-        "rend_30d": null,
-        "vs_pf": null,
-        "real": null
+        "tna": 23.8176,
+        "rend_30d": 1.98,
+        "vs_pf": 0.26,
+        "real": -0.22
       },
       {
         "term": "7D",
-        "tna": null,
-        "rend_30d": null,
-        "vs_pf": null,
-        "real": null
+        "tna": 24.1528,
+        "rend_30d": 2.0,
+        "vs_pf": 0.29,
+        "real": -0.2
       },
       {
         "term": "30D",
-        "tna": null,
-        "rend_30d": null,
-        "vs_pf": null,
-        "real": null
+        "tna": 25.6643,
+        "rend_30d": 2.11,
+        "vs_pf": 0.4,
+        "real": -0.09
       }
     ]
   },
