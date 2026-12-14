@@ -132,7 +132,7 @@ def escenario(work, end=None, imprimir=print):
         {"update_id": 4, "message": {"chat": {"id": 111}, "text": "/comparar", "date": ts - 10}},
     ])
     def feedback_on_last_alert():
-        st = ca.load_json(ca.STATE_FILE, {}) or {}
+        st = ca.load_state()
         last = (st.get("alerts_log") or [{}])[-1]
         if not last.get("id"):
             return []

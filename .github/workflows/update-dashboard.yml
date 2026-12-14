@@ -48,6 +48,11 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          # PSA-07: el estado del bot se guarda cifrado en data/state.enc con
+          # esta clave. Sin el secreto la corrida se detiene y no manda nada,
+          # para no volver a publicar el estado en el repo.
+          PSA_STATE_KEY: ${{ secrets.PSA_STATE_KEY }}
+          PSA_REQUIRE_STATE_KEY: "1"
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           USERS_JSON: ${{ secrets.USERS_JSON }}
           NOTIFY_ON_BAND_CHANGE_ONLY: "1"
@@ -89,9 +94,13 @@ jobs:
 
           # Se agrega cada archivo por separado: si uno no existe (por ejemplo
           # state.json antes del primer aviso), los demás igual se guardan.
-          for f in docs/data/dashboard.json docs/data/history.csv docs/data/state.json docs/data/benchmarks.json; do
+          for f in docs/data/dashboard.json docs/data/history.csv docs/data/benchmarks.json data/state.enc; do
             [ -f "$f" ] && git add "$f"
           done
+          # El state.json público viejo se borra cuando el estado pasa a data/state.enc.
+          if git ls-files --error-unmatch docs/data/state.json >/dev/null 2>&1 && [ ! -f docs/data/state.json ]; then
+            git rm --cached -q docs/data/state.json
+          fi
 
           if git diff --cached --quiet; then
             echo "Sin cambios para commitear."
