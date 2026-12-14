@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="401" viewBox="0 0 620 401" role="img" aria-label="PSA Caución Bot message">
+<rect width="620" height="401" rx="14" fill="#0e1621"/>
+<circle cx="34" cy="26" r="12" fill="#2b5278"/>
+<text x="54" y="31" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="14" font-weight="600" fill="#e9edf0">PSA Caución Bot</text>
+<text x="600" y="31" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="12" fill="#8b9aa8">Telegram · bot</text>
+<rect x="20" y="52" width="580" height="247" rx="12" fill="#182533"/>
+<text x="38" y="86" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="14" fill="#e9edf0" xml:space="preserve"><tspan font-weight="600">PSA Caucion Bot · Tasa fuera de lo normal</tspan></text>
+<text x="38" y="107" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="14" fill="#e9edf0" xml:space="preserve"><tspan >Hora: 14:00 hs AR</tspan></text>
+<text x="38" y="149" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="14" fill="#e9edf0" xml:space="preserve"><tspan >📈 </tspan><tspan font-weight="600">1D</tspan><tspan > está en 33.00% TNA, por encima de lo normal para las 14 hs</tspan></text>
+<text x="38" y="170" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="14" fill="#e9edf0" xml:space="preserve"><tspan >     normal: 24.70% – 28.89% (promedio 26.80%)</tspan></text>
+<text x="38" y="191" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="14" fill="#e9edf0" xml:space="preserve"><tspan >📈 </tspan><tspan font-weight="600">30D</tspan><tspan > está en 34.50% TNA, por encima de lo normal para las 14 hs</tspan></text>
+<text x="38" y="212" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="14" fill="#e9edf0" xml:space="preserve"><tspan >     normal: 26.34% – 30.48% (promedio 28.41%)</tspan></text>
+<text x="38" y="254" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="14" fill="#e9edf0" xml:space="preserve"><tspan >¿Te sirvió este aviso? Tu respuesta ajusta cuánto aviso.</tspan></text>
+<rect x="20.0" y="305" width="287.0" height="38" rx="8" fill="#2b5278"/>
+<text x="163.5" y="329" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="13" fill="#ffffff">👍 Me sirvió</text>
+<rect x="313.0" y="305" width="287.0" height="38" rx="8" fill="#2b5278"/>
+<text x="456.5" y="329" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="13" fill="#ffffff">🔕 Fue ruido</text>
+<text x="310.0" y="383" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji'" font-size="12" fill="#8b9aa8">Real output of scripts/simular.py (synthetic market data)</text>
+</svg>
