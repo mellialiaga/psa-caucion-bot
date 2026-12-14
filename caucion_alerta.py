@@ -31,6 +31,7 @@ import adaptativo
 import agregados
 import comandos
 import comparacion
+import estado
 import resumen
 import umbrales
 from comun import (
@@ -85,7 +86,9 @@ BYMA_VERIFY = os.getenv("BYMA_CA_BUNDLE") or True
 DATA_DIR = os.path.join("docs", "data")
 HISTORY_CSV = os.path.join(DATA_DIR, "history.csv")
 DASHBOARD_JSON = os.path.join(DATA_DIR, "dashboard.json")
-STATE_FILE = os.path.join(DATA_DIR, "state.json")
+STATE_FILE = os.path.join(DATA_DIR, "state.json")   # solo local/simulación (sin clave)
+# PSA-07: el estado operativo va cifrado fuera de docs/ (que es el sitio público).
+STATE_ENC = os.path.join("data", "state.enc")
 BENCH_FILE = os.path.join(DATA_DIR, "benchmarks.json")
 
 # Plazos a seguir, en días. "1" toma el plazo más corto hasta 4 días (cubre
@@ -716,9 +719,65 @@ def read_market():
 MARKET_OK = ("ok", "partial")
 
 
+def load_state():
+    """Estado operativo (PSA-07).
+
+    - Con PSA_STATE_KEY: data/state.enc cifrado (importa una vez el
+      docs/data/state.json viejo si todavía existe).
+    - Sin clave y con PSA_REQUIRE_STATE_KEY=1 (el workflow de producción):
+      FaltaClave, para no volver a guardar el estado en el repo público.
+    - Sin clave fuera de producción (pruebas, simulación): state.json local.
+    """
+    clave = os.getenv("PSA_STATE_KEY", "")
+    if clave:
+        return estado.cargar(STATE_ENC, clave, ruta_vieja=STATE_FILE)
+    if os.getenv("PSA_REQUIRE_STATE_KEY") == "1":
+        raise estado.FaltaClave("falta el secreto PSA_STATE_KEY")
+    return load_json(STATE_FILE, {}) or {}
+
+
+def save_state(state):
+    clave = os.getenv("PSA_STATE_KEY", "")
+    if clave:
+        estado.guardar(STATE_ENC, state, clave, ruta_vieja=STATE_FILE)
+    else:
+        write_json(STATE_FILE, state)
+
+
+def public_dashboard(payload, above, below, feedback):
+    """Contrato público del tablero (PSA-07).
+
+    El tablero muestra datos de mercado y bandas calculadas con datos de
+    mercado. Tus umbrales y tus respuestas a los avisos son personales: solo se
+    publican con PUBLIC_DASHBOARD_THRESHOLDS=1.
+    """
+    if os.getenv("PUBLIC_DASHBOARD_THRESHOLDS") == "1":
+        payload["thresholds"] = {"sube": above, "baja": below}
+        if "adaptive" in payload:
+            payload["adaptive"]["feedback"] = feedback
+    else:
+        payload.pop("thresholds", None)
+        if "adaptive" in payload:
+            payload["adaptive"].pop("feedback", None)
+    return payload
+
+
 def main():
     ensure_dir(DATA_DIR)
     log.info("PSA Caucion Bot - inicio (plazos: %s)", ", ".join(TERMS))
+
+    # El estado se abre antes de leer el mercado: si falta la clave o el
+    # archivo no se puede abrir, no se manda nada ni se toca ningún archivo.
+    try:
+        state = load_state()
+    except estado.FaltaClave as e:
+        log.error("%s. Crealo en Settings > Secrets and variables > Actions. No se corre "
+                  "para no publicar el estado del bot.", e)
+        sys.exit(2)
+    except estado.EstadoIlegible as e:
+        log.error("No se pudo abrir el estado cifrado (%s). No se toca nada: revisá que "
+                  "PSA_STATE_KEY sea la misma clave de siempre.", e)
+        sys.exit(3)
 
     market = read_market()
     rates, quality = market[0], market[1]
@@ -737,7 +796,6 @@ def main():
     all_rows = load_history()
     log.info("Total filas en historico: %d", len(all_rows))
 
-    state = load_json(STATE_FILE, {}) or {}
     users = get_users()
 
     # Comparación con plazo fijo e inflación (se baja una vez por día).
@@ -817,10 +875,9 @@ def main():
         if DAILY_SUMMARY and resumen.summary_due(now_ar(), state, SUMMARY_AFTER_AR):
             send_daily_summary(state, users, all_rows, cmp)
 
-        write_json(STATE_FILE, state)
+        save_state(state)
 
     above, below = umbrales.effective_thresholds(ALERT_ABOVE, ALERT_BELOW, state)
-    payload["thresholds"] = {"sube": above, "baja": below}
     if ADAPTIVE_ENABLED:
         _, _, ad_bands = adaptativo.check_adaptive(known_rates, all_rows, TERMS, state, now_ar(), set())
         fixed = set(above) | set(below) | umbrales.muted_terms(state)
@@ -828,8 +885,8 @@ def main():
             "bands": {t: b for t, b in ad_bands.items() if t not in fixed},
             "window_days": adaptativo.ADAPT_WINDOW_DAYS,
             "hour": now_ar().hour,
-            "feedback": state.get("feedback_stats", {}),
         }
+    public_dashboard(payload, above, below, state.get("feedback_stats", {}))
     write_json(DASHBOARD_JSON, payload)
     log.info("Dashboard escrito -> %s", DASHBOARD_JSON)
 

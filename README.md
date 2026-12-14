@@ -55,7 +55,7 @@ Hora: 14:00 hs AR
 
 Los botones se procesan en la corrida siguiente, igual que los comandos: el botón cambia a "✓ Anotado" y el bot te contesta con la sensibilidad nueva. También podés usar `/ruido` o `/sirvio` sobre el último aviso.
 
-La sensibilidad y el registro de tus respuestas se guardan en `docs/data/state.json`, dentro del repo.
+La sensibilidad y el registro de tus respuestas se guardan cifrados en `data/state.enc` (ver *Estado privado*).
 
 Ejemplo de resumen diario:
 
@@ -135,6 +135,7 @@ En **Settings → Secrets and variables → Actions → New repository secret**:
 | Secret | Para qué |
 |---|---|
 | `TG_BOT_TOKEN` | Token del bot de Telegram. Sin él, el bot sólo junta datos y arma el dashboard. |
+| `PSA_STATE_KEY` | **Obligatorio.** Una contraseña larga al azar (por ejemplo, de tu gestor de contraseñas). Cifra el estado del bot. Guardala también aparte: si se pierde, el bot pierde lo aprendido. Sin este secreto la corrida se detiene sin mandar nada. |
 | `TG_CHAT_ID` | Chat que recibe los avisos y puede usar comandos (un solo usuario). |
 | `USERS_JSON` | Opcional. Lista de varios destinatarios; si existe, reemplaza a `TG_CHAT_ID`. |
 
@@ -160,6 +161,14 @@ Para probarlo a mano: **Run workflow** en esa misma pantalla.
 El dashboard queda en `https://<usuario>.github.io/psa-caucion-bot/`.
 
 ---
+
+## Estado privado
+
+El repo es público, así que el estado del bot (avisos enviados, umbrales, sensibilidad, tus respuestas y el cursor de comandos de Telegram) se guarda cifrado en `data/state.enc` con el secreto `PSA_STATE_KEY`. Sin esa clave no se puede leer ni modificar sin que el bot lo note. Si la clave no coincide, la corrida se detiene y no pisa el estado.
+
+El tablero público muestra solo datos de mercado y las bandas calculadas con ellos. Tus umbrales y tus respuestas no se publican; para volver a ver las líneas de umbral en el gráfico, agregá la variable `PUBLIC_DASHBOARD_THRESHOLDS: "1"` en el workflow.
+
+En tu compu, sin `PSA_STATE_KEY`, el bot usa un `docs/data/state.json` local (como en la simulación).
 
 ## Horario
 
@@ -196,7 +205,7 @@ Todo se cambia en el bloque `env` del paso **Run bot** de `.github/workflows/upd
 | `DEDUP_MINUTES` | `30` | Minutos mínimos entre avisos de banda sin cambio |
 | `SPREAD_ALERT_MIN` | `0.50` | Spread 7D–1D a destacar |
 
-Los cambios hechos con `/umbral` se guardan en `docs/data/state.json` y tienen prioridad sobre `ALERT_ABOVE` y `ALERT_BELOW` hasta que mandes `/umbral reset`.
+Los cambios hechos con `/umbral` se guardan cifrados en `data/state.enc` y tienen prioridad sobre `ALERT_ABOVE` y `ALERT_BELOW` hasta que mandes `/umbral reset`.
 
 ### Datos y comparación
 
@@ -227,7 +236,8 @@ psa-caucion-bot/
 ├── comandos.py              # Comandos de Telegram (getUpdates)
 ├── agregados.py             # Promedios por semana y por mes
 ├── comun.py                 # Hora AR, JSON y envío a Telegram
-├── requirements.txt         # requests
+├── estado.py                # Estado privado cifrado (PSA_STATE_KEY)
+├── requirements.txt         # requests, cryptography
 ├── tests/                   # Pruebas con datos simulados
 ├── scripts/simular.py       # Simulación de punta a punta, sin Telegram real
 ├── .github/workflows/
@@ -238,8 +248,9 @@ psa-caucion-bot/
     └── data/                # Lo genera el bot
         ├── history.csv      # Todas las lecturas
         ├── dashboard.json   # Datos del dashboard
-        ├── benchmarks.json  # Plazo fijo e inflación del día
-        └── state.json       # Avisos, umbrales, sensibilidad, tus respuestas, comandos leídos
+        └── benchmarks.json  # Plazo fijo e inflación del día
+data/
+└── state.enc                # Cifrado: avisos, umbrales, sensibilidad, tus respuestas, comandos leídos
 ```
 
 ---
