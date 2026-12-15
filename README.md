@@ -1,12 +1,35 @@
 # ARS Repo Rate Alerts
 
-**Serverless monitoring of Argentine peso repo rates (*cauciones bursátiles*) on BYMA, with adaptive anomaly alerts on Telegram and a public dashboard on GitHub Pages.**
+**Track Argentine peso repo rates (*cauciones bursátiles*) on BYMA. Explore the public dashboard or try the Python monitor locally with synthetic data. Telegram alerts are optional.**
 
 [![Update dashboard](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/scheduled-update.yml/badge.svg)](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/scheduled-update.yml)
 [![Tests](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/tests.yml/badge.svg)](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/tests.yml)
 [![Dashboard](https://img.shields.io/badge/dashboard-GitHub%20Pages-2ea44f)](https://mellialiaga.github.io/ars-repo-rate-alerts/)
 ![Python](https://img.shields.io/badge/python-3.11-3776AB)
 ![Runtime](https://img.shields.io/badge/runtime-GitHub%20Actions-2088FF)
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+## Quick start: no credentials
+
+[Open the live dashboard](https://mellialiaga.github.io/ars-repo-rate-alerts/) and check its last-updated timestamp, or run the simulation below. You'll need Git and Python 3.11.
+
+```bash
+git clone https://github.com/mellialiaga/ars-repo-rate-alerts.git
+cd ars-repo-rate-alerts
+python -m pip install -r requirements.txt
+python scripts/simular.py
+```
+
+The simulation shows the messages it would have sent and prints the absolute path to a temporary dashboard folder. To open the dashboard, replace `<printed-path>` with that folder path (keep the quotes):
+
+```bash
+python -m http.server 8000 --bind 127.0.0.1 --directory "<printed-path>"
+```
+
+Open <http://localhost:8000>. The rates are synthetic; the simulation does not contact BYMA, ArgentinaDatos or Telegram. The dashboard loads Plotly from a CDN to render the chart.
+
+Ready to use market data or receive alerts? See [Getting started](#getting-started) for deployment.
 
 > The bot's user-facing name is **PSA Caución Bot**, and its messages are in Spanish (rioplatense). This document is in English.
 
@@ -18,7 +41,7 @@
 
 ---
 
-**Contents:** [Why](#why) · [What it does](#what-it-does) · [Architecture](#architecture) · [Alerting model](#alerting-model) · [Engineering decisions](#engineering-decisions) · [Security](#security-and-privacy) · [Getting started](#getting-started) · [Configuration](#configuration) · [Testing](#testing-and-ci) · [Layout](#repository-layout) · [Limitations](#known-limitations)
+**Contents:** [Quick start](#quick-start-no-credentials) · [Why](#why) · [What it does](#what-it-does) · [Architecture](#architecture) · [Alerting model](#alerting-model) · [Engineering decisions](#engineering-decisions) · [Security](#security-and-privacy) · [Getting started](#getting-started) · [Configuration](#configuration) · [Testing](#testing-and-ci) · [Layout](#repository-layout) · [Limitations](#known-limitations) · [License](#license)
 
 ## Why
 
@@ -26,7 +49,7 @@ A *caución* is a short-term collateralized loan traded on BYMA, the Buenos Aire
 
 ## What it does
 
-Every 10 minutes during market hours (Mon–Fri, 11:00–17:50 Argentina time), one GitHub Actions run:
+The [dashboard workflow](.github/workflows/scheduled-update.yml) is configured to run about every 10 minutes on weekdays during the Argentina market window. GitHub may delay or skip scheduled runs; check the dashboard timestamp before treating the rates as current. When the workflow runs, it:
 
 1. **Reads** BYMA's free market-data endpoint and extracts the annual nominal rate (TNA) for the 1-, 7- and 30-day terms.
 2. **Appends** the reading to an append-only CSV time series (`docs/data/history.csv`).
@@ -52,7 +75,7 @@ Every 10 minutes during market hours (Mon–Fri, 11:00–17:50 Argentina time), 
 ```mermaid
 flowchart LR
     subgraph GH["GitHub (the only runtime)"]
-        CRON(["cron */10 14-20 UTC<br/>Mon–Fri"]) --> RUN["caucion_alerta.py<br/>one stateless run"]
+        CRON(["cron 7-59/10 14-20 UTC<br/>Mon–Fri"]) --> RUN["caucion_alerta.py<br/>one stateless run"]
         RUN --> CSV[("docs/data/history.csv<br/>append-only")]
         RUN --> DASH[("docs/data/dashboard.json")]
         RUN --> ENC[("data/state.enc<br/>scrypt + Fernet")]
@@ -129,7 +152,7 @@ Three policies run side by side on each term. A term with a fixed threshold opts
 | `/ruido` · `/sirvio` | Feedback on the last alert, same as the buttons |
 | `/ayuda` | Command list |
 
-Commands are handled by **polling** on each scheduled run, so replies take up to 10 minutes and only arrive during market hours (see [Known limitations](#known-limitations)). The bot ignores every chat that is not listed in `TG_CHAT_ID` or `USERS_JSON`.
+Commands are handled by **polling** on each scheduled run, so replies wait for the next successful run (see [Known limitations](#known-limitations)). The bot ignores every chat that is not listed in `TG_CHAT_ID` or `USERS_JSON`.
 
 ## Engineering decisions
 
@@ -137,7 +160,7 @@ Commands are handled by **polling** on each scheduled run, so replies take up to
 |---|---|---|
 | **GitHub Actions as the only runtime** | No server to patch or pay for. Cron, secrets, logs and an audit trail come built in. | Scheduled runs can drift by minutes and are disabled after 60 days without repository activity. |
 | **Git as the datastore** | Every reading is versioned and diffable, and Pages serves the same files. | The repository grows with history (one CSV row per term per run). |
-| **Polling (`getUpdates`) instead of a webhook** | Keeps the system serverless. | Command latency is bounded by the schedule. |
+| **Polling (`getUpdates`) instead of a webhook** | Keeps the system serverless. | Commands wait for the next successful run. |
 | **At-least-once delivery, state after ack** | State advances only for recipients whose delivery Telegram confirmed, so a failed send is retried instead of silently lost. The update offset is only acknowledged after state is saved, and a replayed command applies once. | A send that succeeded but was not confirmed can repeat once. |
 | **`concurrency` without cancellation** | Runs queue instead of being cancelled mid-write, which could lose state after replying to commands. | A slow run delays the next one. |
 | **Errors kept apart from empty data** | A timeout or a TLS failure is reported as `error` (exit 1), never as "market closed", so the dashboard does not lie. | — |
@@ -192,15 +215,9 @@ Commands are handled by **polling** on each scheduled run, so replies take up to
 
 </details>
 
-### Run it locally
+### Run locally with synthetic data
 
-```bash
-pip install -r requirements.txt
-python scripts/simular.py /tmp/psa-sim     # two full runs on synthetic data; prints every message it would send
-python -m http.server -d /tmp/psa-sim      # simulated dashboard at http://localhost:8000
-```
-
-Without `PSA_STATE_KEY`, local runs use a plain `docs/data/state.json`. `DRY_RUN=1` logs messages instead of sending them.
+See [Quick start](#quick-start-no-credentials). When running the actual bot locally, `DRY_RUN=1` logs messages instead of sending them, but it does not replace the synthetic simulation.
 
 ## Configuration
 
@@ -286,11 +303,15 @@ Nothing in the test suite or the simulation calls BYMA, ArgentinaDatos or Telegr
 
 ## Known limitations
 
-- **Command latency.** Replies arrive on the next scheduled run (up to 10 minutes) and only during market hours. Telegram keeps pending updates for 24 hours, so a command sent on a weekend is lost. Instant replies would need a webhook on a small serverless function.
+- **Command latency.** Replies wait for the next successful run; they may be delayed outside scheduled hours or if runs are delayed or missed. Telegram keeps pending updates for 24 hours, so a command sent on a weekend is lost. Instant replies would need a webhook on a small serverless function.
 - **Schedule drift.** GitHub may delay scheduled runs by several minutes under load, and disables them after 60 days without repository activity.
 - **Data source.** BYMA's free endpoint is undocumented and may change shape. The parser accepts several response layouts and logs unexpected ones.
 - **Cold start.** The adaptive policy needs 15 readings per term and hour window, and the percentile bands need 20, so a fresh deployment stays quiet during its first business days.
 - **Gross figures.** Comparisons ignore fees, taxes and the difference between rolling a 1-day position and holding a 30-day one.
+
+## License
+
+The code and project documentation are available under the [MIT License](LICENSE). Third-party dependencies keep their own licenses. MIT does not grant rights to redistribute market or benchmark data from external sources; check their terms before republishing that data.
 
 ---
 
