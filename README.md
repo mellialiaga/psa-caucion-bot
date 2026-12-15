@@ -2,7 +2,7 @@
 
 **Serverless monitoring of Argentine peso repo rates (*cauciones bursátiles*) on BYMA, with adaptive anomaly alerts on Telegram and a public dashboard on GitHub Pages.**
 
-[![Update dashboard](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/update-dashboard.yml/badge.svg)](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/update-dashboard.yml)
+[![Update dashboard](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/scheduled-update.yml/badge.svg)](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/scheduled-update.yml)
 [![Tests](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/tests.yml/badge.svg)](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/tests.yml)
 [![Dashboard](https://img.shields.io/badge/dashboard-GitHub%20Pages-2ea44f)](https://mellialiaga.github.io/ars-repo-rate-alerts/)
 ![Python](https://img.shields.io/badge/python-3.11-3776AB)
@@ -204,7 +204,7 @@ Without `PSA_STATE_KEY`, local runs use a plain `docs/data/state.json`. `DRY_RUN
 
 ## Configuration
 
-All settings are environment variables in the **Run bot** step of `.github/workflows/update-dashboard.yml`.
+All settings are environment variables in the **Run bot** step of `.github/workflows/scheduled-update.yml`.
 
 <details>
 <summary><b>Alerts and summary</b></summary>
@@ -280,7 +280,7 @@ Nothing in the test suite or the simulation calls BYMA, ArgentinaDatos or Telegr
 ├── data/state.enc         # Encrypted bot state
 ├── docs/                  # GitHub Pages: index.html + data/ (history.csv, dashboard.json, benchmarks.json)
 └── .github/
-    ├── workflows/         # update-dashboard.yml (production), tests.yml (CI)
+    ├── workflows/         # scheduled-update.yml (production), tests.yml (CI)
     └── readme/            # Images used in this README
 ```
 
