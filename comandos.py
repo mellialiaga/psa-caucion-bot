@@ -25,6 +25,7 @@ HELP_TEXT = (
     "/tasa – tasas actuales de cada plazo\n"
     "/resumen – cómo viene el día contra ayer\n"
     "/comparar – caución vs plazo fijo e inflación\n"
+    "/horarios – a qué hora suele estar más alta la tasa (y si ya aprendí)\n"
     "/umbral – ver o cambiar los umbrales fijos de alerta\n"
     "/sensibilidad – cuánto se tiene que alejar la tasa de lo normal para avisar\n"
     "/ruido y /sirvio – tu opinión sobre el último aviso\n"

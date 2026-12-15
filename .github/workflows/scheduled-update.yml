@@ -82,6 +82,11 @@ jobs:
           # Comparación con plazo fijo e inflación (ArgentinaDatos).
           # Para fijar valores a mano: PLAZO_FIJO_TNA: "20" / INFLACION_MENSUAL_EST: "2.1"
           BENCHMARKS_ENABLED: "1"
+          # CAUCIONÁ YA: avisa cuando la tasa 1D está en el 20 % más alto de las
+          # últimas 4 semanas y, por los horarios aprendidos, es poco probable
+          # que mejore más tarde. Máximo un aviso por día; necesita 10 días de datos.
+          CAUCIONAR_ENABLED: "1"
+          CAUCIONAR_TERMS: "1D"
         run: |
           python caucion_alerta.py
           echo "──── docs/data/ ────"
