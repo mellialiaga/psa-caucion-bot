@@ -195,18 +195,21 @@
         <div class="card span-3"><div class="kpi">
           <div class="label">Caución 1D (TNA)</div>
           <div class="value" id="kpi1d">—</div>
+          <div class="hint" id="asOf1d"></div>
           <div class="hint" id="kpi1dHint">—</div>
         </div></div>
 
         <div class="card span-3"><div class="kpi">
           <div class="label">Caución 7D (TNA)</div>
           <div class="value" id="kpi7d">—</div>
+          <div class="hint" id="asOf7d"></div>
           <div class="hint" id="kpi7dHint">—</div>
         </div></div>
 
         <div class="card span-3"><div class="kpi">
           <div class="label">Caución 30D (TNA)</div>
           <div class="value" id="kpi30d">—</div>
+          <div class="hint" id="asOf30d"></div>
           <div class="hint" id="kpi30dHint">—</div>
         </div></div>
 
@@ -473,6 +476,19 @@
       }, { displayModeBar: false, responsive: true });
     }
 
+    // Dos intervalos de consulta más cinco minutos de margen para GitHub Actions.
+    const STALE_AFTER_MS = 25 * 60 * 1000;
+    const argentinaDate = new Intl.DateTimeFormat("es-AR", {
+      dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires",
+    });
+
+    function marketDataLabel(iso, now, unavailable = false) {
+      const timestamp = typeof iso === "string" ? Date.parse(iso) : NaN;
+      if (!Number.isFinite(timestamp) || timestamp > now) return "Sin fecha de lectura verificable";
+      const label = unavailable || now - timestamp >= STALE_AFTER_MS ? "Último dato válido" : "Dato de mercado";
+      return `${label}: ${argentinaDate.format(timestamp)} (Argentina)`;
+    }
+
     function render(payload) {
       document.getElementById("loading")?.remove();
       buildLayoutSkeleton();
@@ -481,22 +497,16 @@
       const pctls = payload.pctls?.["1D"] || {};
       const band = bandMeta(k.band_1d);
 
-      // Hora del último dato de mercado (no de la corrida) y cuánto tiene.
-      const ageTxt = (iso) => {
-        if (!iso) return "";
-        const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-        if (!isFinite(min) || min < 0) return "";
-        if (min < 60) return ` (hace ${min} min)`;
-        if (min < 48 * 60) return ` (hace ${Math.round(min / 60)} h)`;
-        return ` (hace ${Math.round(min / 1440)} días)`;
-      };
+      // Un JSON viejo puede conservar calidad "ok" si la tarea no se ejecutó.
+      const now = Date.now();
+      const quality = k.quality || payload.quality;
       const qualityTxt = {
         partial: " · Última lectura parcial: faltó algún plazo",
-        no_data: " · Última lectura sin tasas (mercado cerrado o sin operaciones)",
+        no_data: " · Última lectura sin tasas",
         error: " · Última lectura falló: BYMA no respondió",
-      }[k.quality || payload.quality] || "";
+      }[quality] || "";
       document.getElementById("subtitle").textContent =
-        `Dato de mercado: ${fmtDate(k.updated_at)}${ageTxt(k.updated_at)} · Revisado: ${fmtDate(k.checked_at || payload.generated_at)}` +
+        `${marketDataLabel(k.updated_at, now, quality === "error" || quality === "no_data")} · Revisado: ${fmtDate(k.checked_at || payload.generated_at)}` +
         `${qualityTxt} · Fuente: ${k.source || "—"} · Puntos 1D (60D): ${k.n_1d_60d ?? "—"}`;
       const obsTerms = k.observed_terms || {};
       const termNote = (t) => obsTerms[t] ? ` · plazo real ${obsTerms[t]} días` : "";
@@ -518,6 +528,12 @@
         if (ad) return `Umbral adaptativo: juntando historial (${ad.n || 0} lecturas)`;
         return "Sin umbral de alerta";
       };
+
+      for (const term of ["1D", "7D", "30D"]) {
+        document.getElementById(`asOf${term.toLowerCase()}`).textContent =
+          lastOf(term) == null ? "Sin datos para este plazo" :
+            marketDataLabel(k.as_of?.[term], now, quality === "error" || quality === "no_data");
+      }
 
       document.getElementById("kpi1d").textContent = fmtPct(lastOf("1D"));
       document.getElementById("kpi7d").textContent = fmtPct(lastOf("7D"));
@@ -600,7 +616,7 @@
         console.error("boot error:", e);
         // Mostrar estado "sin datos" en lugar de error duro
         buildLayoutSkeleton();
-        document.getElementById("subtitle").textContent = "Sin datos aún — esperando primera ejecución del bot";
+        document.getElementById("subtitle").textContent = "No se pudieron cargar los datos del tablero";
         const footer = document.getElementById("footerLeft");
         if (footer) footer.textContent = "⚠️ " + e.message;
       }
