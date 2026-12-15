@@ -12,7 +12,7 @@ on:
     paths:
       - "*.py"
       - "requirements.txt"
-      - ".github/workflows/update-dashboard.yml"
+      - ".github/workflows/scheduled-update.yml"
 
 concurrency:
   group: update-dashboard
