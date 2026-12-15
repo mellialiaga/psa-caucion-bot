@@ -557,17 +557,28 @@ def build_dashboard(rates, rows, quality, thresholds=None, comparison=None, obse
 # Telegram
 # ══════════════════════════════════════════════
 
-def get_users():
-    if USERS_JSON_RAW:
+def get_users(users_json=None, tg_chat_id=None):
+    """
+    Chats que reciben avisos y pueden mandar comandos: los de USERS_JSON más
+    el de TG_CHAT_ID. Antes, una lista en USERS_JSON dejaba afuera a
+    TG_CHAT_ID y el bot ignoraba los comandos de ese chat.
+    """
+    raw = USERS_JSON_RAW if users_json is None else users_json
+    main_chat = TG_CHAT_ID if tg_chat_id is None else tg_chat_id
+    users = []
+    if raw:
         try:
-            data = json.loads(USERS_JSON_RAW)
+            data = json.loads(raw)
             if isinstance(data, list):
-                return data
+                users = [u for u in data if isinstance(u, dict) and str(u.get("chat_id", "")).strip()]
+            else:
+                log.warning("USERS_JSON invalido: se esperaba una lista")
         except Exception as e:
             log.warning("USERS_JSON invalido: %s", e)
-    if TG_CHAT_ID:
-        return [{"name": "Usuario", "chat_id": TG_CHAT_ID, "capital": None}]
-    return []
+    main_chat = str(main_chat or "").strip()
+    if main_chat and main_chat not in {str(u.get("chat_id")).strip() for u in users}:
+        users.append({"name": "Usuario", "chat_id": main_chat, "capital": None})
+    return users
 
 
 def term_note(term, observed_terms):
