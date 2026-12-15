@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-14T15:14:11+00:00",
-  "quality": "ok",
+  "generated_at": "2026-12-15T12:02:18+00:00",
+  "quality": "no_data",
   "meta": {
     "csv_path": "docs/data/history.csv",
     "total_rows": 6,
@@ -14,8 +14,8 @@
   },
   "kpis": {
     "updated_at": "2026-12-14T15:14:11+00:00",
-    "checked_at": "2026-12-14T15:14:11+00:00",
-    "quality": "ok",
+    "checked_at": "2026-12-15T12:02:18+00:00",
+    "quality": "no_data",
     "as_of": {
       "1D": "2026-12-14T15:14:11+00:00",
       "7D": "2026-12-14T15:14:11+00:00",
@@ -28,12 +28,12 @@
       "7D",
       "30D"
     ],
-    "last_1d": 23.8382,
-    "last_7d": 24.1346,
-    "spread_7d_1d": 0.3,
-    "band_1d": "SIN_HISTORICO",
+    "last_1d": null,
+    "last_7d": null,
+    "spread_7d_1d": null,
+    "band_1d": "N/A",
     "n_1d_60d": 2,
-    "last_30d": 25.6042
+    "last_30d": null
   },
   "pctls": {
     "1D": {
@@ -214,6 +214,6 @@
       }
     },
     "window_days": 28,
-    "hour": 12
+    "hour": 9
   }
 }
