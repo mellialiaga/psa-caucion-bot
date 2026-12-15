@@ -150,7 +150,18 @@ def main():
     escenario(work)
 
     os.makedirs(out, exist_ok=True)
-    shutil.copy(os.path.join(REPO, "docs", "index.html"), os.path.join(out, "index.html"))
+    with open(os.path.join(REPO, "docs", "index.html"), encoding="utf-8") as f:
+        template = f.read()
+    before, body, after = template.partition("<body>")
+    if not body:
+        raise ValueError("No se encontró <body> para etiquetar la demo")
+    banner = (
+        '\n  <aside style="padding: 12px 16px; background: #fef3c7; color: #332500; '
+        'text-align: center; font-weight: 700">'
+        'DEMO · Datos sintéticos: no son cotizaciones de BYMA.</aside>\n'
+    )
+    with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
+        f.write(before + body + banner + after)
     os.makedirs(os.path.join(out, "data"), exist_ok=True)
     for f in ("dashboard.json", "state.json", "benchmarks.json"):
         p = os.path.join("docs", "data", f)
