@@ -32,6 +32,7 @@ import agregados
 import comandos
 import comparacion
 import estado
+import oportunidad
 import resumen
 import umbrales
 from comun import (
@@ -905,11 +906,24 @@ def main():
                         new_ad = prev_ad
                 state["adaptive_alerts"] = new_ad
 
+            # 5) CAUCIONÁ YA: tasa alta y, por el patrón de horarios, sin
+            #    chances de que mejore más tarde. Un aviso por plazo por día.
+            if oportunidad.CAUCIONAR_ENABLED:
+                op_events, new_op, op_info = oportunidad.evaluar(rates, all_rows, state, now_ar())
+                log.info("CAUCIONÁ YA: %d aviso(s) | %s", len(op_events), op_info)
+                if op_events:
+                    if delivered(broadcast(users, lambda u: oportunidad.format_caucionar(op_events, u.get("capital")))):
+                        state["caucionar"] = new_op
+                    else:
+                        log.warning("Aviso CAUCIONÁ YA no confirmado: se reintenta en la próxima corrida")
+                else:
+                    state["caucionar"] = new_op
+
             state.update({"last_seen_at": now_iso})
             for t in TERMS:
                 state[f"last_{t.lower()}"] = rates.get(t)
 
-        # 5) Resumen diario al cierre.
+        # 6) Resumen diario al cierre.
         if DAILY_SUMMARY and resumen.summary_due(now_ar(), state, SUMMARY_AFTER_AR):
             send_daily_summary(state, users, all_rows, cmp)
 
@@ -988,6 +1002,8 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
         "comparar": lambda a: comparacion.format_comparison(cmp),
         "umbral": h_umbral,
         "umbrales": h_umbral,
+        "horarios": lambda a: oportunidad.format_horarios(rows, now_ar()),
+        "caucionar": lambda a: oportunidad.format_horarios(rows, now_ar()),
         "ayuda": lambda a: comandos.HELP_TEXT,
         "help": lambda a: comandos.HELP_TEXT,
     }
