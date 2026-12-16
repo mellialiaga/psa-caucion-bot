@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Resumen diario al cierre: tasa de cada plazo y cómo se movió contra ayer."""
+"""Resumen diario: última tasa observada por plazo y comparación con el día anterior."""
 
 from comun import fmt_pct, fmt_pts, to_ar
 
@@ -53,7 +53,13 @@ def build_summary(rows, terms, today_iso, comparison_text=None):
     prev_iso = prev_days[-1] if prev_days else None
     prev = stats.get(prev_iso, {}) if prev_iso else {}
 
-    lines = [f"<b>PSA Caucion Bot · Cierre {today_iso[8:10]}/{today_iso[5:7]}</b>", ""]
+    latest_by_term = {}
+    for row in rows:
+        observed = to_ar(row["ts"])
+        if row["term"] in today and observed.date().isoformat() == today_iso:
+            latest_by_term[row["term"]] = observed
+
+    lines = [f"<b>PSA Caucion Bot · Tasas del {today_iso[8:10]}/{today_iso[5:7]}</b>", ""]
     for t in terms:
         cur = today.get(t)
         if not cur:
@@ -66,7 +72,7 @@ def build_summary(rows, terms, today_iso, comparison_text=None):
         line = f"{arrow} <b>{t}:</b> {fmt_pct(cur['close'])} TNA"
         if delta is not None:
             line += f" ({fmt_pts(delta)} vs {prev_iso[8:10]}/{prev_iso[5:7]})"
-        lines.append(line)
+        lines.append(f"{line} · dato de las {latest_by_term[t]:%H:%M} (AR)")
         lines.append(f"     rango del día {fmt_pct(cur['min'])} – {fmt_pct(cur['max'])}")
 
     if comparison_text:
