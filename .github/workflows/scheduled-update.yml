@@ -74,9 +74,9 @@ jobs:
           ALERT_ABOVE: ""
           ALERT_BELOW: ""
           ALERT_HYSTERESIS: "0.5"
-          # Resumen diario: se manda en la primera corrida desde esta hora AR.
+          # Tasas para decidir antes del cierre: primer ciclo desde 15:50 AR.
           DAILY_SUMMARY: "1"
-          SUMMARY_AFTER_AR: "17:00"
+          SUMMARY_AFTER_AR: "15:50"
           # Comandos de Telegram (/tasa, /resumen, /comparar, /umbral).
           COMMANDS_ENABLED: "1"
           # Comparación con plazo fijo e inflación (ArgentinaDatos).
