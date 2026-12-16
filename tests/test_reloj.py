@@ -109,7 +109,8 @@ class TestCacheDeReferencias(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             ruta = os.path.join(d, "benchmarks.json")
             with open(ruta, "w", encoding="utf-8") as f:
-                json.dump({"fetched_at": bajado.isoformat(), "plazo_fijo": {"tna_promedio": 0.2}}, f)
+                json.dump({"fetched_at": bajado.isoformat(), "plazo_fijo": {"tna_promedio": 0.2},
+                           "version": comparacion.BENCH_VERSION}, f)
             comun.fijar_reloj(bajado + timedelta(hours=1))
             with mock.patch.object(comparacion, "fetch_benchmarks", side_effect=AssertionError("no debía bajar")):
                 datos = comparacion.get_benchmarks(ruta)

@@ -82,6 +82,19 @@ jobs:
           # Comparación con plazo fijo e inflación (ArgentinaDatos).
           # Para fijar valores a mano: PLAZO_FIJO_TNA: "20" / INFLACION_MENSUAL_EST: "2.1"
           BENCHMARKS_ENABLED: "1"
+          # Billeteras: las de fondo money market se leen del fondo; las de
+          # tasa fija se cargan a mano, ej. "Naranja X=20:1000000;Ualá Plus=24:1000000".
+          CUENTAS_REMUNERADAS: ""
+          # Calculadora: comisión del broker (% anual). Con CAUCION_BROKER se
+          # toma de la lista de ArgentinaDatos (iol, bullmarket, cocos...).
+          # Desde Telegram se cambia con /comision.
+          CAUCION_COMISION_ANUAL: "1.0"
+          CAUCION_BROKER: ""
+          # Dólar (DolarApi). El aviso de saltos está APAGADO: poné "1" para
+          # prenderlo. Avisa si un dólar se mueve DOLAR_SALTO_PCT % o más.
+          DOLAR_ENABLED: "1"
+          DOLAR_AVISOS: "0"
+          DOLAR_SALTO_PCT: "2.0"
           # CAUCIONÁ YA: avisa cuando la tasa 1D está en el 20 % más alto de las
           # últimas 4 semanas y, por los horarios aprendidos, es poco probable
           # que mejore más tarde. Máximo un aviso por día; necesita 10 días de datos.

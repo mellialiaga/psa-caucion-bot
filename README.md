@@ -54,7 +54,7 @@ The [dashboard workflow](.github/workflows/scheduled-update.yml) is configured t
 1. **Reads** BYMA's free market-data endpoint and extracts the annual nominal rate (TNA) for the 1-, 7- and 30-day terms.
 2. **Appends** the reading to an append-only CSV time series (`docs/data/history.csv`).
 3. **Evaluates** three independent alert policies (adaptive anomaly, fixed threshold, percentile band) and, after 17:00, a daily close summary.
-4. **Answers** pending Telegram commands and feedback buttons.
+4. **Answers** pending Telegram commands and feedback buttons, including a net-of-fees gain calculator, a "should I lend on caución?" comparison against time deposits, wallets and money market funds, and dollar quotes.
 5. **Publishes** `dashboard.json` and commits everything back to the repository. GitHub Pages serves the static dashboard (Plotly).
 
 <table>
@@ -146,7 +146,11 @@ Three policies run side by side on each term. A term with a fixed threshold opts
 |---|---|
 | `/tasa` | Current 1D, 7D and 30D rates, with the 1D band |
 | `/resumen` | Today against the previous business day |
-| `/comparar` | Caución vs. time deposit and inflation, with the real return |
+| `/calcular` · `/calcular 1.000.000` · `/calcular 2,5M 7D` | Net gain in pesos per term after broker fee, BYMA fees and VAT, plus the 30-day result when rolling the position |
+| `/monto` · `/monto 50.000.000` · `/monto borrar` | Save your amount for `/calcular` and `/comparar` (stored per chat in the encrypted state) |
+| `/comision` · `/comision 1,5` · `/comision iol` · `/comision lista` · `/comision reset` | Show or set your broker's caución fee, by hand or from the ArgentinaDatos broker list |
+| `/comparar` | Every option ranked by 30-day return: caución (net), time deposits, wallets, top money market funds, with a verdict and the real return against inflation |
+| `/dolar` · `/dolar salto 1,5` | Official, MEP, CCL and blue quotes with the gap to the official rate; change the jump alert threshold |
 | `/umbral` · `/umbral 1D 30` · `/umbral 7D baja 25` · `/umbral 30D auto` · `/umbral 30D off` · `/umbral reset` | Show or change the policy of each term |
 | `/sensibilidad` · `/sensibilidad reset` | Current `k` per term and feedback counts |
 | `/ruido` · `/sirvio` | Feedback on the last alert, same as the buttons |
@@ -260,10 +264,41 @@ Changes made with `/umbral` are stored in the encrypted state and take precedenc
 | `COMMANDS_ENABLED` | `1` | Read and answer Telegram commands |
 | `BENCHMARKS_ENABLED` | `1` | Compare against time deposits and inflation |
 | `PLAZO_FIJO_TNA` / `INFLACION_MENSUAL_EST` | *(empty)* | Manual overrides, e.g. with the BCRA REM inflation forecast |
+| `BILLETERAS_FCI` | `Mercado Pago=Mercado Fondo - Clase A;Personal Pay=Delta Pesos - Clase X;Ualá=Ualintec Ahorro Pesos - Clase A` | Wallets that invest in a money market fund, as `Wallet=Fund class` |
+| `CUENTAS_REMUNERADAS` | *(empty)* | Fixed-rate accounts with no free data source, as `Name=TNA:cap`, e.g. `Naranja X=20:1000000;Ualá Plus=24:1000000` |
+| `FCI_MIN_PATRIMONIO` / `FCI_TOP` | `50000000000` / `2` | Minimum fund size for the ranking, and how many funds `/comparar` shows |
 | `PUBLIC_DASHBOARD_THRESHOLDS` | *(empty)* | `1` shows your thresholds on the public chart |
 | `DRY_RUN` | *(empty)* | `1` logs messages instead of sending them |
 
-Benchmarks come from [ArgentinaDatos](https://argentinadatos.com): the average 30-day retail time-deposit rate published by banks, and the latest monthly CPI from INDEC. They are fetched once a day and cached in `docs/data/benchmarks.json`; if the source fails, the last good value is used. Yields are gross, before fees and taxes.
+Benchmarks come from [ArgentinaDatos](https://argentinadatos.com): the average 30-day retail time-deposit rate published by banks, the latest monthly CPI from INDEC, the daily unit value of every money market fund (the rate is the last day's change, annualized) and brokers' caución fees. They are fetched once a day and cached in `docs/data/benchmarks.json`; if a source fails, the last good value is used. Caución figures in `/calcular` and `/comparar` are net of fees; the others are as published.
+
+</details>
+
+<details>
+<summary><b>Calculator fees</b></summary>
+
+| Variable | Default | Effect |
+|---|---|---|
+| `CAUCION_COMISION_ANUAL` | `1.0` | Broker fee, % per year on the future amount, prorated by days. `/comision` overrides it |
+| `CAUCION_BROKER` | *(empty)* | Take the fee from the ArgentinaDatos list instead, e.g. `iol`, `bullmarket`, `cocos` |
+| `CAUCION_DERECHO_MERCADO` / `CAUCION_GARANTIAS` | `0.045` / `0.045` | BYMA market fee and collateral fee, % per 90 days, prorated up to 90 days |
+| `CAUCION_IVA` | `21` | VAT on the fees |
+
+BYMA fees follow its published table (*Derechos de mercado sobre operaciones*, reference 06: proportional to the term up to 90 days, on the future amount). Income tax is not included.
+
+</details>
+
+<details>
+<summary><b>Dollar</b></summary>
+
+| Variable | Default | Effect |
+|---|---|---|
+| `DOLAR_ENABLED` | `1` | Read quotes from [DolarApi](https://dolarapi.com) on each run, for `/dolar` |
+| `DOLAR_AVISOS` | `0` | `1` sends an alert when a quote jumps; off until you turn it on |
+| `DOLAR_SALTO_PCT` | `2.0` | Jump size, % against the previous business day's last value (or the last alerted value). `/dolar salto N` overrides it |
+| `DOLAR_CASAS` | `oficial,bolsa,contadoconliqui,blue` | Quotes watched for jumps |
+
+Jumps are only checked when the bot runs, so on the cron schedule.
 
 </details>
 
@@ -271,14 +306,14 @@ Benchmarks come from [ArgentinaDatos](https://argentinadatos.com): the average 3
 
 | Layer | What it covers | Where it runs |
 |---|---|---|
-| Unit tests (53) | Term selection and tolerance, retries, errors vs. empty data, TLS verification, percentile bands, adaptive baseline and feedback, thresholds and hysteresis, per-recipient delivery, command offset and replay, encrypted state (wrong key, tampering, migration from the old public file), Argentina clock boundaries | `tests/`, on every pull request |
+| Unit tests (100) | Net gain calculator and fee prorating, amount parsing, money market rates and wallet mapping, the ranked comparison, dollar jumps and their daily reference, term selection and tolerance, retries, errors vs. empty data, TLS verification, percentile bands, adaptive baseline and feedback, thresholds and hysteresis, per-recipient delivery, command offset and replay, encrypted state (wrong key, tampering, migration from the old public file), Argentina clock boundaries | `tests/`, on every pull request |
 | End-to-end simulation | Four months of synthetic history, two full runs (14:00 and 17:05), commands and button feedback, every outgoing message printed | `scripts/simular.py`, on every pull request |
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-Nothing in the test suite or the simulation calls BYMA, ArgentinaDatos or Telegram.
+Nothing in the test suite or the simulation calls BYMA, ArgentinaDatos, DolarApi or Telegram.
 
 ## Repository layout
 
@@ -287,7 +322,9 @@ Nothing in the test suite or the simulation calls BYMA, ArgentinaDatos or Telegr
 ├── adaptativo.py          # Seasonal z-score baseline + feedback-tuned sensitivity
 ├── umbrales.py            # Fixed thresholds with hysteresis
 ├── resumen.py             # Daily close summary
-├── comparacion.py         # Time-deposit and inflation benchmarks
+├── comparacion.py         # Time deposits, wallets, money market funds, inflation
+├── calculadora.py         # Net gain after broker and BYMA fees
+├── dolar.py               # Dollar quotes and jump alerts
 ├── comandos.py            # Telegram commands (getUpdates)
 ├── agregados.py           # Weekly and monthly aggregates
 ├── estado.py              # Encrypted state (scrypt + Fernet)
@@ -307,7 +344,8 @@ Nothing in the test suite or the simulation calls BYMA, ArgentinaDatos or Telegr
 - **Schedule drift.** GitHub may delay scheduled runs by several minutes under load, and disables them after 60 days without repository activity.
 - **Data source.** BYMA's free endpoint is undocumented and may change shape. The parser accepts several response layouts and logs unexpected ones.
 - **Cold start.** The adaptive policy needs 15 readings per term and hour window, and the percentile bands need 20, so a fresh deployment stays quiet during its first business days.
-- **Gross figures.** Comparisons ignore fees, taxes and the difference between rolling a 1-day position and holding a 30-day one.
+- **Fees and taxes.** Caución figures subtract the configured broker fee, BYMA fees and VAT, but not income tax. Wallet and fund rates are as published, and a fund's rate is a single day annualized, so it is noisy.
+- **Fixed-rate accounts.** Remunerated accounts such as Naranja X or Ualá Plus have no free data source and must be loaded by hand in `CUENTAS_REMUNERADAS`.
 
 ## License
 
