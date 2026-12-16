@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Comandos de Telegram (/tasa, /resumen, /comparar, /umbral, /ayuda).
+Comandos de Telegram (/tasa, /calcular, /comparar, /dolar, /resumen, /umbral, /ayuda).
 
 El bot corre en GitHub Actions, no en un servidor siempre prendido, así que
 no puede contestar al instante. En cada corrida programada (cada 10 minutos,
@@ -23,8 +23,12 @@ log = logging.getLogger("caucion")
 HELP_TEXT = (
     "<b>PSA Caucion Bot · Comandos</b>\n"
     "/tasa – tasas actuales de cada plazo\n"
+    "/calcular 1.000.000 – cuánto ganás neto con ese monto (o con el de /monto)\n"
+    "/monto 1.000.000 – guardar tu monto para /calcular y /comparar\n"
+    "/comision 1,5 o /comision iol – tu comisión de caución (/comision lista)\n"
+    "/comparar – ¿conviene caucionar? vs plazo fijo, billeteras y fondos\n"
+    "/dolar – oficial, MEP, CCL y blue (/dolar salto 2 cambia el aviso)\n"
     "/resumen – cómo viene el día contra ayer\n"
-    "/comparar – caución vs plazo fijo e inflación\n"
     "/horarios – a qué hora suele estar más alta la tasa (y si ya aprendí)\n"
     "/umbral – ver o cambiar los umbrales fijos de alerta\n"
     "/sensibilidad – cuánto se tiene que alejar la tasa de lo normal para avisar\n"
@@ -198,7 +202,13 @@ def handle_updates(updates, allowed_chat_ids, handlers, now=None):
         if cmd == "start":
             cmd = "ayuda"
         handler = handlers.get(cmd)
-        text = handler(args) if handler else f"No conozco /{cmd}.\n\n{HELP_TEXT}"
+        if handler is None:
+            text = f"No conozco /{cmd}.\n\n{HELP_TEXT}"
+        elif getattr(handler, "con_chat", False):
+            # Comandos con datos por persona (/monto, /calcular, /comparar).
+            text = handler(args, chat_id=chat_id)
+        else:
+            text = handler(args)
 
         # Si el mensaje tiene más de 15 minutos, se aclara a qué hora llegó.
         sent = msg.get("date")
@@ -210,3 +220,31 @@ def handle_updates(updates, allowed_chat_ids, handlers, now=None):
         replies.append((chat_id, text))
 
     return replies, next_offset
+
+
+def con_chat(fn):
+    """Marca un handler que necesita saber qué chat escribió."""
+    fn.con_chat = True
+    return fn
+
+
+def split_calcular(args, terms):
+    """
+    '/calcular 1.000.000 7D' -> (monto o None, [plazos], error o None).
+    Un argumento que termina en D (o d) es un plazo; el resto, el monto.
+    """
+    import calculadora
+    monto, plazos, texto_monto = None, [], []
+    for a in args:
+        if a.upper().endswith("D") and a[:-1].isdigit():
+            t = a.upper()
+            if t not in terms:
+                return None, [], f"Sigo los plazos {', '.join(terms)}. Probá con uno de esos."
+            plazos.append(t)
+        else:
+            texto_monto.append(a)
+    if texto_monto:
+        monto = calculadora.parse_monto("".join(texto_monto))
+        if monto is None:
+            return None, [], f"No entendí el monto «{' '.join(texto_monto)}». Ejemplo: /calcular 1.000.000"
+    return monto, plazos, None

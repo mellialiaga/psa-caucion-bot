@@ -3,7 +3,7 @@
 """
 Simulación de punta a punta con datos inventados.
 
-No llama a BYMA, a ArgentinaDatos ni a Telegram: arma ~4 meses de histórico,
+No llama a BYMA, a ArgentinaDatos, a DolarApi ni a Telegram: arma ~4 meses de histórico,
 corre el bot dos veces (14:00 y 17:05 hs AR) y muestra en pantalla los
 mensajes que habría mandado. Deja el dashboard generado en la carpeta que se
 pase como argumento (por defecto, una carpeta temporal) para verlo en el
@@ -59,7 +59,46 @@ class Resp:
         return self.data
 
 
+FCI_HOY = [
+    {"fondo": "Mercado Fondo - Clase A", "fecha": "2026-12-11", "vcp": 26862.094, "patrimonio": 9.2e12},
+    {"fondo": "Delta Pesos - Clase X", "fecha": "2026-12-11", "vcp": 1550.02, "patrimonio": 3.9e11},
+    {"fondo": "Ualintec Ahorro Pesos - Clase A", "fecha": "2026-12-11", "vcp": 4120.5, "patrimonio": 1.6e11},
+    {"fondo": "Pellegrini Renta Pesos - Clase B", "fecha": "2026-12-11", "vcp": 98000.0, "patrimonio": 2.3e12},
+    {"fondo": "Fondo Dólares - Clase A", "fecha": "2026-12-11", "vcp": 1001.0, "patrimonio": 9e11},
+]
+FCI_AYER = [
+    {"fondo": "Mercado Fondo - Clase A", "fecha": "2026-12-10", "vcp": 26847.6, "patrimonio": 9.2e12},
+    {"fondo": "Delta Pesos - Clase X", "fecha": "2026-12-10", "vcp": 1549.17, "patrimonio": 3.9e11},
+    {"fondo": "Ualintec Ahorro Pesos - Clase A", "fecha": "2026-12-10", "vcp": 4118.05, "patrimonio": 1.6e11},
+    {"fondo": "Pellegrini Renta Pesos - Clase B", "fecha": "2026-12-10", "vcp": 97941.0, "patrimonio": 2.3e12},
+    {"fondo": "Fondo Dólares - Clase A", "fecha": "2026-12-10", "vcp": 1000.9, "patrimonio": 9e11},
+]
+BROKERS = {"fechaActualizacion": "2026-11-19T12:42:14Z", "comisiones": [
+    {"entidad": "iol", "nombreComercial": "InvertirOnline", "producto": "cauciones", "operacion": "colocadora",
+     "moneda": "ARS", "canal": "web", "plan": "gold", "tasa": 0.0015, "tasaBase": "mensual",
+     "tasaAnualEquivalente": 0.018, "tasaEsTope": False, "ivaAdicional": True},
+    {"entidad": "bullmarket", "nombreComercial": "Bull Market", "producto": "cauciones", "operacion": "colocadora",
+     "moneda": "ARS", "canal": "web", "plan": None, "tasa": 0.00083, "tasaBase": "mensual",
+     "tasaAnualEquivalente": 0.00996, "tasaEsTope": False, "ivaAdicional": True},
+]}
+DOLARES = [
+    {"moneda": "USD", "casa": "oficial", "compra": 1595, "venta": 1645, "fechaActualizacion": "2026-12-14T16:55:00.000Z"},
+    {"moneda": "USD", "casa": "blue", "compra": 1680, "venta": 1700, "fechaActualizacion": "2026-12-14T16:55:00.000Z"},
+    {"moneda": "USD", "casa": "bolsa", "compra": 1648.5, "venta": 1653.6, "fechaActualizacion": "2026-12-14T16:55:00.000Z"},
+    {"moneda": "USD", "casa": "contadoconliqui", "compra": 1743.8, "venta": 1746.3,
+     "fechaActualizacion": "2026-12-14T16:55:00.000Z"},
+]
+
+
 def fake_get(url, timeout=0, **kw):
+    if "mercadoDinero/ultimo" in url:
+        return Resp(FCI_HOY)
+    if "mercadoDinero/penultimo" in url:
+        return Resp(FCI_AYER)
+    if "brokers/comisiones" in url:
+        return Resp(BROKERS)
+    if "dolar" in url:
+        return Resp(DOLARES)
     if "plazoFijo" in url:
         return Resp([
             {"entidad": "BANCO DE LA NACION ARGENTINA", "tnaClientes": 0.1925},
@@ -87,6 +126,7 @@ def escenario(work, end=None, imprimir=print):
     import caucion_alerta as ca
     import comandos
     import comparacion
+    import dolar
     importlib.reload(ca)
 
     end = end or datetime(2026, 12, 14, 14, 0, tzinfo=AR)   # lunes
@@ -101,6 +141,7 @@ def escenario(work, end=None, imprimir=print):
         return True
     ca.send_telegram = fake_send
     comparacion.requests.get = fake_get
+    dolar.requests.get = fake_get
     corridas = []
 
     def run(at_ar, rates, updates):
@@ -129,7 +170,12 @@ def escenario(work, end=None, imprimir=print):
         {"update_id": 2, "message": {"chat": {"id": 111}, "text": "/umbral 7D baja 26", "date": ts - 60}},
         {"update_id": 3, "message": {"chat": {"id": 111}, "text": "/sensibilidad", "date": ts - 50}},
         {"update_id": 30, "message": {"chat": {"id": 222}, "text": "/tasa", "date": ts - 30}},
-        {"update_id": 4, "message": {"chat": {"id": 111}, "text": "/comparar", "date": ts - 10}},
+        {"update_id": 4, "message": {"chat": {"id": 111}, "text": "/monto 50.000.000", "date": ts - 9}},
+        {"update_id": 5, "message": {"chat": {"id": 111}, "text": "/comparar", "date": ts - 8}},
+        {"update_id": 6, "message": {"chat": {"id": 111}, "text": "/comision bull market", "date": ts - 7}},
+        {"update_id": 7, "message": {"chat": {"id": 111}, "text": "/calcular", "date": ts - 6}},
+        {"update_id": 8, "message": {"chat": {"id": 111}, "text": "/calcular 2,5M 7D", "date": ts - 5}},
+        {"update_id": 9, "message": {"chat": {"id": 111}, "text": "/dolar", "date": ts - 4}},
     ])
     def feedback_on_last_alert():
         st = ca.load_state()

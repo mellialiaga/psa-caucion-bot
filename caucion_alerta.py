@@ -12,7 +12,8 @@ PSA Caución Bot — Backend unificado
     * alertas por umbral por plazo (1D, 7D, 30D)
     * resumen diario al cierre
 - Contesta comandos de Telegram (/tasa, /resumen, /comparar, /umbral)
-- Compara contra plazo fijo e inflación (ArgentinaDatos)
+- Compara contra plazo fijo, billeteras, fondos e inflación (ArgentinaDatos)
+- Calculadora de ganancia neta (/calcular) y dólar con aviso de saltos (/dolar)
 """
 
 import bisect
@@ -29,8 +30,10 @@ import requests
 
 import adaptativo
 import agregados
+import calculadora
 import comandos
 import comparacion
+import dolar
 import estado
 import oportunidad
 import resumen
@@ -844,6 +847,8 @@ def main():
     known_obs = latest_observations(all_rows)
     known_rates = {t: (o["tna"] if o else None) for t, o in known_obs.items()}
     cmp = comparacion.compare(known_rates, bench) if bench else None
+    # Dólar (DolarApi): para /dolar y el aviso de saltos.
+    quotes = dolar.fetch_dolares() if dolar.DOLAR_ENABLED else {}
 
     # Bandas 1D (se calculan aunque no haya Telegram, para el dashboard).
     payload = build_dashboard(rates, all_rows, quality, comparison=cmp, observed_terms=observed_terms)
@@ -854,7 +859,8 @@ def main():
     else:
         # 1) Comandos pendientes (antes de las alertas, así /umbral ya cuenta).
         if COMMANDS_ENABLED:
-            process_commands(state, users, known_obs, band_1d, all_rows, cmp, now_iso, observed_terms)
+            process_commands(state, users, known_obs, band_1d, all_rows, cmp, now_iso, observed_terms,
+                             bench=bench, quotes=quotes)
 
         if quality in MARKET_OK:
             # 2) Alerta por cambio de banda (comportamiento original).
@@ -923,7 +929,20 @@ def main():
             for t in TERMS:
                 state[f"last_{t.lower()}"] = rates.get(t)
 
-        # 6) Resumen diario al cierre.
+        # 6) Saltos del dólar (apagado por defecto: DOLAR_AVISOS=1 lo prende).
+        if quotes:
+            dl_events, new_dl = dolar.check_saltos(quotes, state, now_ar().date().isoformat())
+            if dl_events and dolar.DOLAR_AVISOS:
+                umbral = dolar.umbral_actual(state)
+                log.info("Saltos del dólar: %d", len(dl_events))
+                if delivered(broadcast(users, lambda u: dolar.format_saltos(dl_events, umbral))):
+                    state["dolar"] = new_dl
+                else:
+                    log.warning("Aviso de dólar no confirmado: se reintenta en la próxima corrida")
+            else:
+                state["dolar"] = new_dl
+
+        # 7) Resumen diario al cierre.
         if DAILY_SUMMARY and resumen.summary_due(now_ar(), state, SUMMARY_AFTER_AR):
             send_daily_summary(state, users, all_rows, cmp)
 
@@ -949,7 +968,19 @@ def main():
         sys.exit(1)
 
 
-def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observed_terms=None):
+def _cuando(obs, now_iso=None):
+    """'de las 16:50' si la última tasa es de hoy; si no, 'del 12/12 16:50'."""
+    stamps = [o["timestamp"] for o in (obs or {}).values() if o]
+    if not stamps:
+        return None
+    ts = to_ar(datetime.fromisoformat(max(stamps)))
+    if ts.date() == now_ar().date():
+        return f"de las {ts.strftime('%H:%M')}"
+    return f"del {ts.strftime('%d/%m %H:%M')}"
+
+
+def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observed_terms=None,
+                     bench=None, quotes=None):
     """
     obs: {plazo: {"tna", "timestamp"} | None}, la última observación de cada
     plazo. /tasa muestra la hora del dato cuando no es de esta corrida.
@@ -989,7 +1020,100 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
             return "Listo, sensibilidad de vuelta al inicio.\n\n" + adaptativo.describe_sensitivity(state, TERMS, fixed_terms())
         return adaptativo.describe_sensitivity(state, TERMS, fixed_terms())
 
+    brokers = (bench or {}).get("brokers_caucion") or []
+
+    def costos():
+        return calculadora.config_costos(state, brokers)
+
+    @comandos.con_chat
+    def h_monto(args, chat_id=None):
+        montos = state.setdefault("montos", {})
+        if not args:
+            m = calculadora.monto_de_usuario(state, chat_id, users)
+            if m:
+                return f"Tu monto es {calculadora.fmt_pesos(m)}. Cambialo con /monto 2.000.000 o borralo con /monto borrar."
+            return "Todavía no guardaste un monto. Ejemplo: /monto 1.000.000"
+        if args[0].lower() in ("borrar", "reset", "no"):
+            montos.pop(str(chat_id), None)
+            return "Listo, borré tu monto."
+        m = calculadora.parse_monto("".join(args))
+        if m is None:
+            return f"No entendí el monto «{' '.join(args)}». Ejemplo: /monto 1.000.000"
+        montos[str(chat_id)] = m
+        return f"Listo, guardé {calculadora.fmt_pesos(m)}. Probá /calcular o /comparar."
+
+    @comandos.con_chat
+    def h_calcular(args, chat_id=None):
+        monto, plazos, err = comandos.split_calcular(args, TERMS)
+        if err:
+            return err
+        monto = monto or calculadora.monto_de_usuario(state, chat_id, users)
+        if not monto:
+            return "¿Con cuánto? Ejemplo: /calcular 1.000.000 (o guardalo con /monto 1.000.000)."
+        ops = comparacion.opciones_30d({}, bench) if bench else []
+        comparables = []
+        for tipo in ("plazo_fijo", "billetera", "fondo"):
+            o = next((x for x in ops if x["tipo"] == tipo), None)
+            if o:
+                comparables.append((o["nombre"], o["tna"], o["rend_30d"]))
+        return calculadora.format_calculo(monto, rates, costos(), plazos or TERMS,
+                                          _cuando(obs, now_iso), comparables)
+
+    @comandos.con_chat
+    def h_comparar(args, chat_id=None):
+        if not bench:
+            return comparacion.format_comparison(cmp)
+        monto = calculadora.monto_de_usuario(state, chat_id, users)
+        return comparacion.format_conviene(rates, bench, costos(), monto, _cuando(obs, now_iso))
+
+    def h_comision(args):
+        if not args:
+            cfg = costos()
+            return calculadora.describir_costos(cfg) + "\n\nCambiala con /comision 1,5 o /comision iol (ver /comision lista)."
+        a = args[0].lower()
+        if a in ("reset", "borrar"):
+            state.pop("comision", None)
+            return "Listo, vuelvo a la comisión por defecto.\n\n" + calculadora.describir_costos(costos())
+        if a == "lista":
+            if not brokers:
+                return "Todavía no tengo la lista de brokers. Podés poner tu comisión a mano: /comision 1,5"
+            vistos, lines = set(), ["<b>Comisión de caución colocadora</b> (% anual, ArgentinaDatos)"]
+            for b in sorted(brokers, key=lambda x: x["anual"]):
+                if b["slug"] in vistos:
+                    continue
+                vistos.add(b["slug"])
+                tope = " (hasta)" if b["tope"] else ""
+                iva = " + IVA" if b["iva_adicional"] else ""
+                lines.append(f"{b['nombre']} <code>{b['slug']}</code>: {calculadora.fmt_pct_ar(b['anual'])}{tope}{iva}")
+            return "\n".join(lines)
+        try:
+            v = float(a.replace("%", "").replace(",", "."))
+        except ValueError:
+            b = calculadora.buscar_broker(brokers, " ".join(args))
+            if not b:
+                return f"No encontré el broker «{' '.join(args)}». Mirá /comision lista o poné el % a mano: /comision 1,5"
+            state["comision"] = {"broker": b["slug"]}
+            return "Listo.\n\n" + calculadora.describir_costos(costos())
+        if not 0 <= v <= 20:
+            return "La comisión tiene que ser un % anual entre 0 y 20. Ejemplo: /comision 1,5"
+        state["comision"] = {"anual": v}
+        return "Listo.\n\n" + calculadora.describir_costos(costos())
+
+    def h_dolar(args):
+        changed, err = dolar.apply_salto(args, state)
+        if err:
+            return err
+        texto = dolar.format_dolar(quotes or {}, state, dolar.umbral_actual(state))
+        return ("Listo, umbral de salto actualizado.\n\n" + texto) if changed else texto
+
     handlers = {
+        "calcular": h_calcular,
+        "calculadora": h_calcular,
+        "monto": h_monto,
+        "comision": h_comision,
+        "comisión": h_comision,
+        "dolar": h_dolar,
+        "dólar": h_dolar,
         "ruido": h_feedback("down"),
         "sirvio": h_feedback("up"),
         "sirvió": h_feedback("up"),
@@ -999,7 +1123,7 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
             as_of={t: (to_ar(datetime.fromisoformat(o["timestamp"])) if o else None) for t, o in obs.items()},
             current_iso=now_iso, observed_terms=observed_terms),
         "resumen": lambda a: today_summary_text(rows, cmp) or "Todavía no hay datos de hoy.",
-        "comparar": lambda a: comparacion.format_comparison(cmp),
+        "comparar": h_comparar,
         "umbral": h_umbral,
         "umbrales": h_umbral,
         "horarios": lambda a: oportunidad.format_horarios(rows, now_ar()),
