@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-16T14:10:20+00:00",
+  "fetched_at": "2026-12-16T21:17:19+00:00",
   "fuente": "ArgentinaDatos",
   "plazo_fijo": {
     "tna_promedio": 20.95,
@@ -10,5 +10,289 @@
   "inflacion": {
     "mensual": 1.5,
     "fecha": "2026-11-30"
-  }
+  },
+  "fci": {
+    "fecha": "2026-12-15",
+    "fondos": [
+      {
+        "fondo": "MAF Liquidez - Clase B",
+        "tna": 22.99,
+        "patrimonio": 51231378770.57,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Vinci Compass Liquidez - Clase F",
+        "tna": 22.04,
+        "patrimonio": 50484378282.65,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Adcap Ahorro Pesos Fondo de Dinero - Clase C",
+        "tna": 22.02,
+        "patrimonio": 343767034190.61,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Pellegrini Renta Pesos - Clase B",
+        "tna": 22.02,
+        "patrimonio": 2369012521039.49,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Ualintec Ahorro Pesos - Clase A",
+        "tna": 21.72,
+        "patrimonio": 165696797707.7,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Adcap Ahorro Pesos Fondo de Dinero - Clase B",
+        "tna": 21.71,
+        "patrimonio": 371350070612.71,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Chaco FCI Money Market - Clase B",
+        "tna": 21.71,
+        "patrimonio": 66178330365.19,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "BAVSA Ahorro - Clase B",
+        "tna": 21.68,
+        "patrimonio": 103083632419.12,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "IAM Ahorro Pesos - Clase B",
+        "tna": 21.67,
+        "patrimonio": 723962148514.53,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Max Money Market - Clase B",
+        "tna": 21.63,
+        "patrimonio": 412494376642.53,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Pellegrini Liquidez Pesos - Clase C",
+        "tna": 21.62,
+        "patrimonio": 211233982520.35,
+        "dias": 3,
+        "fecha": "2026-12-14"
+      },
+      {
+        "fondo": "Super Ahorro Plus - Clase B",
+        "tna": 21.62,
+        "patrimonio": 186706987464.02,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Super Ahorro Plus - Clase H",
+        "tna": 21.62,
+        "patrimonio": 114444072102.73,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Fundcorp Liquidez - Clase C",
+        "tna": 21.55,
+        "patrimonio": 61943778241.45,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Pellegrini Renta Pesos - Clase A",
+        "tna": 21.53,
+        "patrimonio": 155817556434.81,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Champaquí Fondo Inmediato Plus - Clase D",
+        "tna": 21.49,
+        "patrimonio": 56542296422.49,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "SBS Ahorro Pesos - Clase D",
+        "tna": 21.48,
+        "patrimonio": 99837577439.37,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Lombard Renta en Pesos - Clase B",
+        "tna": 21.47,
+        "patrimonio": 1594717720298.0,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Unico Liquidez Pesos - Clase E",
+        "tna": 21.41,
+        "patrimonio": 167558707002.72,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Schroder Liquidez - Clase B",
+        "tna": 21.26,
+        "patrimonio": 164074117762.76,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      }
+    ],
+    "min_patrimonio": 50000000000.0,
+    "fondos_todos": [
+      {
+        "fondo": "Ualintec Ahorro Pesos - Clase A",
+        "tna": 21.72,
+        "patrimonio": 165696797707.7,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Delta Pesos - Clase X",
+        "tna": 19.94,
+        "patrimonio": 394051085728.13,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      },
+      {
+        "fondo": "Mercado Fondo - Clase A",
+        "tna": 19.7,
+        "patrimonio": 9249854769115.24,
+        "dias": 1,
+        "fecha": "2026-12-15"
+      }
+    ]
+  },
+  "brokers_caucion": [
+    {
+      "slug": "iol",
+      "nombre": "InvertirOnline",
+      "plan": "gold",
+      "anual": 1.8,
+      "iva_adicional": true,
+      "tope": false
+    },
+    {
+      "slug": "iol",
+      "nombre": "InvertirOnline",
+      "plan": "platinum",
+      "anual": 1.8,
+      "iva_adicional": true,
+      "tope": false
+    },
+    {
+      "slug": "iol",
+      "nombre": "InvertirOnline",
+      "plan": "black",
+      "anual": 1.8,
+      "iva_adicional": true,
+      "tope": false
+    },
+    {
+      "slug": "balanz",
+      "nombre": "Balanz",
+      "plan": null,
+      "anual": 0.5,
+      "iva_adicional": false,
+      "tope": true
+    },
+    {
+      "slug": "bullmarket",
+      "nombre": "Bull Market Brokers",
+      "plan": null,
+      "anual": 0.996,
+      "iva_adicional": true,
+      "tope": false
+    },
+    {
+      "slug": "cocos",
+      "nombre": "Cocos",
+      "plan": "personas_humanas",
+      "anual": 2.0,
+      "iva_adicional": false,
+      "tope": false
+    },
+    {
+      "slug": "ppi",
+      "nombre": "Portfolio Personal Inversiones",
+      "plan": null,
+      "anual": 2.0,
+      "iva_adicional": true,
+      "tope": false
+    },
+    {
+      "slug": "fiwind",
+      "nombre": "Fiwind",
+      "plan": null,
+      "anual": 2.0,
+      "iva_adicional": true,
+      "tope": true
+    },
+    {
+      "slug": "iebmas",
+      "nombre": "IEB+",
+      "plan": "investor",
+      "anual": 0.0,
+      "iva_adicional": false,
+      "tope": false
+    },
+    {
+      "slug": "ecovalores",
+      "nombre": "Eco Valores",
+      "plan": "no_asesorado",
+      "anual": 3.0,
+      "iva_adicional": true,
+      "tope": true
+    },
+    {
+      "slug": "galicia",
+      "nombre": "Galicia Securities",
+      "plan": null,
+      "anual": 4.8,
+      "iva_adicional": true,
+      "tope": true
+    },
+    {
+      "slug": "rava",
+      "nombre": "Rava Bursátil",
+      "plan": null,
+      "anual": 5.4,
+      "iva_adicional": true,
+      "tope": true
+    },
+    {
+      "slug": "sbs",
+      "nombre": "SBS Trading",
+      "plan": "quicktrade",
+      "anual": 1.5,
+      "iva_adicional": true,
+      "tope": false
+    },
+    {
+      "slug": "adcap",
+      "nombre": "Adcap",
+      "plan": null,
+      "anual": 8.0,
+      "iva_adicional": true,
+      "tope": true
+    }
+  ],
+  "version": 2
 }
