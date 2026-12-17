@@ -12,12 +12,15 @@ def parse_hhmm(raw, default=(17, 0)):
         return default
 
 
-def summary_due(now_local, state, after_hhmm="17:00"):
-    """True si es día hábil, ya pasó la hora de cierre y hoy no se mandó."""
+def summary_due(now_local, state, after_hhmm="17:00", before_hhmm=None):
+    """True dentro de la ventana hábil configurada, hasta la primera entrega completa."""
     if now_local.weekday() >= 5:
         return False
     h, m = parse_hhmm(after_hhmm)
-    if (now_local.hour, now_local.minute) < (h, m):
+    hhmm = (now_local.hour, now_local.minute)
+    if before_hhmm is not None and hhmm >= parse_hhmm(before_hhmm):
+        return False
+    if hhmm < (h, m):
         return False
     return state.get("last_summary_date") != now_local.date().isoformat()
 

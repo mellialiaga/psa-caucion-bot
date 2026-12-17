@@ -4,7 +4,7 @@
 Simulación de punta a punta con datos inventados.
 
 No llama a BYMA, a ArgentinaDatos, a DolarApi ni a Telegram: arma ~4 meses de histórico,
-corre el bot dos veces (14:00 y 17:05 hs AR) y muestra en pantalla los
+corre el bot dos veces (14:00 y 16:05 hs AR) y muestra en pantalla los
 mensajes que habría mandado. Deja el dashboard generado en la carpeta que se
 pase como argumento (por defecto, una carpeta temporal) para verlo en el
 navegador.
@@ -186,7 +186,7 @@ def escenario(work, end=None, imprimir=print):
             "id": "cb-1", "data": f"fb:{last['id']}:down",
             "message": {"message_id": 900, "chat": {"id": 111}}}}]
 
-    run(end.replace(hour=17, minute=5), {"1D": 27.6, "7D": 25.8, "30D": 28.7}, feedback_on_last_alert)
+    run(end.replace(hour=16, minute=5), {"1D": 27.6, "7D": 25.8, "30D": 28.7}, feedback_on_last_alert)
     return corridas
 
 

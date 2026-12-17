@@ -53,7 +53,7 @@ The [dashboard workflow](.github/workflows/scheduled-update.yml) is configured t
 
 1. **Reads** BYMA's free market-data endpoint and extracts the annual nominal rate (TNA) for the 1-, 7- and 30-day terms.
 2. **Appends** the reading to an append-only CSV time series (`docs/data/history.csv`).
-3. **Evaluates** three independent alert policies (adaptive anomaly, fixed threshold, percentile band) and, after 17:00, a daily close summary.
+3. **Evaluates** three independent alert policies (adaptive anomaly, fixed threshold, percentile band) and, between 15:50 and 17:00 AR, a daily pre-close summary.
 4. **Answers** pending Telegram commands and feedback buttons, including a net-of-fees gain calculator, a "should I lend on caución?" comparison against time deposits, wallets and money market funds, and dollar quotes.
 5. **Publishes** `dashboard.json` and commits everything back to the repository. GitHub Pages serves the static dashboard (Plotly).
 
@@ -243,7 +243,7 @@ All settings are environment variables in the **Run bot** step of `.github/workf
 | `FEEDBACK_NOISE_STEP` / `FEEDBACK_USEFUL_STEP` | `0.25` / `0.1` | How much each button moves `k` |
 | `ALERT_ABOVE` / `ALERT_BELOW` | *(empty)* | Fixed thresholds, e.g. `1D=30` or `7D=24,30D=25` |
 | `ALERT_HYSTERESIS` | `0.5` | Points the rate must move back before alerting again |
-| `DAILY_SUMMARY` / `SUMMARY_AFTER_AR` | `1` / `17:00` | Daily close summary, and the local time from which it is sent |
+| `DAILY_SUMMARY` / `SUMMARY_AFTER_AR` / `SUMMARY_BEFORE_AR` | `1` / `15:50` / `17:00` | Daily summary during the local pre-close window. If BYMA is unreachable, Telegram sends a one-time outage notice per chat without marking the summary delivered. |
 | `NOTIFY_ON_BAND_CHANGE_ONLY` | `1` | Band alerts only on change (`0` = every run, respecting `DEDUP_MINUTES`) |
 | `DEDUP_MINUTES` | `30` | Minimum minutes between band alerts without a change |
 | `SPREAD_ALERT_MIN` | `0.50` | 7D–1D spread worth highlighting |
@@ -307,7 +307,7 @@ Jumps are only checked when the bot runs, so on the cron schedule.
 | Layer | What it covers | Where it runs |
 |---|---|---|
 | Unit tests (100) | Net gain calculator and fee prorating, amount parsing, money market rates and wallet mapping, the ranked comparison, dollar jumps and their daily reference, term selection and tolerance, retries, errors vs. empty data, TLS verification, percentile bands, adaptive baseline and feedback, thresholds and hysteresis, per-recipient delivery, command offset and replay, encrypted state (wrong key, tampering, migration from the old public file), Argentina clock boundaries | `tests/`, on every pull request |
-| End-to-end simulation | Four months of synthetic history, two full runs (14:00 and 17:05), commands and button feedback, every outgoing message printed | `scripts/simular.py`, on every pull request |
+| End-to-end simulation | Four months of synthetic history, two full runs (14:00 and 16:05), commands and button feedback, every outgoing message printed | `scripts/simular.py`, on every pull request |
 
 ```bash
 python -m unittest discover -s tests -v

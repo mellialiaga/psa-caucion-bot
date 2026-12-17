@@ -96,7 +96,7 @@ class TestUnSoloReloj(unittest.TestCase):
         self.assertTrue(a[0][0][1], "la primera corrida tiene que mandar algo")
         self.assertEqual(a, b)
         # y la hora es la de la historia, no la del sistema
-        self.assertTrue(a[3].startswith("2026-12-14T20:05"), a[3])
+        self.assertTrue(a[3].startswith("2026-12-14T19:05"), a[3])
 
 
 class TestCacheDeReferencias(unittest.TestCase):

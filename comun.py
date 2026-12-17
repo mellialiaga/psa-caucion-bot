@@ -114,7 +114,7 @@ def send_telegram(token, chat_id, text, reply_markup=None):
             log.warning("Telegram error %s: %s", r.status_code, r.text[:200])
         return r.status_code == 200
     except Exception as e:
-        log.warning("Telegram exception: %s", e)
+        log.warning("Telegram exception: %s", type(e).__name__)
         return False
 
 
@@ -129,5 +129,5 @@ def telegram_call(token, method, payload):
             log.info("Telegram %s %s: %s", method, r.status_code, r.text[:200])
         return r.status_code == 200
     except Exception as e:
-        log.info("Telegram %s exception: %s", method, e)
+        log.info("Telegram %s exception: %s", method, type(e).__name__)
         return False

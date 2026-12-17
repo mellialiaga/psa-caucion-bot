@@ -127,7 +127,8 @@ ALERT_HYSTERESIS = float(os.getenv("ALERT_HYSTERESIS", "0.5"))
 
 # Resumen diario
 DAILY_SUMMARY    = os.getenv("DAILY_SUMMARY", "1") == "1"
-SUMMARY_AFTER_AR = os.getenv("SUMMARY_AFTER_AR", "17:00")
+SUMMARY_AFTER_AR = os.getenv("SUMMARY_AFTER_AR", "15:50")
+SUMMARY_BEFORE_AR = os.getenv("SUMMARY_BEFORE_AR", "17:00")
 
 # Comandos de Telegram
 COMMANDS_ENABLED = os.getenv("COMMANDS_ENABLED", "1") == "1"
@@ -704,6 +705,27 @@ def send_daily_summary(state, users, rows, cmp, today=None):
     return res
 
 
+def send_source_outage_notice(state, users, rows, today):
+    """Avisa una vez por chat si falla BYMA; no marca el resumen como entregado."""
+    done = state.get("outage_notice_delivered") or {}
+    if done.get("date") != today:
+        done = {"date": today, "chats": []}
+    summary = state.get("summary_delivered") or {}
+    summarized = set(summary.get("chats", [])) if summary.get("date") == today else set()
+    targets = {str(u["chat_id"]) for u in users} - set(done["chats"]) - summarized
+    if not targets:
+        return {}
+    today_times = [to_ar(r["ts"]) for r in rows
+                   if r["term"] in TERMS and to_ar(r["ts"]).date().isoformat() == today]
+    last = f" Última lectura guardada: {max(today_times):%H:%M} (AR)." if today_times else ""
+    text = ("⚠️ <b>Cauciones: BYMA no respondió</b>\nNo pude confirmar una tasa actual."
+            f"{last} Consultá la tasa en tu bróker antes del cierre.")
+    results = broadcast(users, lambda _u: text, only=targets)
+    done["chats"] = sorted(set(done["chats"]) | {c for c, ok in results.items() if ok})
+    state["outage_notice_delivered"] = done
+    return results
+
+
 def today_summary_text(rows, cmp):
     today = now_ar().date().isoformat()
     cmp_text = comparacion.format_comparison(cmp, short=True) if cmp else None
@@ -942,9 +964,13 @@ def main():
             else:
                 state["dolar"] = new_dl
 
-        # 7) Resumen diario al cierre.
-        if DAILY_SUMMARY and resumen.summary_due(now_ar(), state, SUMMARY_AFTER_AR):
-            send_daily_summary(state, users, all_rows, cmp)
+        # 7) Resumen antes del cierre. No vender una lectura vieja como actual.
+        local = now_ar()
+        if DAILY_SUMMARY and resumen.summary_due(local, state, SUMMARY_AFTER_AR, SUMMARY_BEFORE_AR):
+            if quality == "error":
+                send_source_outage_notice(state, users, all_rows, local.date().isoformat())
+            elif quality in MARKET_OK:
+                send_daily_summary(state, users, all_rows, cmp)
 
         save_state(state)
 
@@ -965,7 +991,13 @@ def main():
              " | ".join(f"{t}={rates.get(t)}" for t in TERMS), band_1d, len(all_rows))
 
     if quality == "error":
-        sys.exit(1)
+        # GitHub Actions debe poder guardar el estado (incluidas las entregas
+        # confirmadas) y publicar el aviso de fuente caída. Otros errores
+        # siguen abortando antes de este punto; en CLI se conserva el exit 1.
+        if os.getenv("GITHUB_ACTIONS") == "true":
+            print("::warning title=BYMA no disponible::Sin tasas nuevas. Se conserva la hora del último dato.")
+        else:
+            sys.exit(1)
 
 
 def _cuando(obs, now_iso=None):
