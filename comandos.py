@@ -52,7 +52,7 @@ def fetch_updates(token, offset=None, get=None):
         data = r.json()
         return data.get("result", []) if data.get("ok") else []
     except Exception as e:
-        log.warning("No se pudieron leer comandos de Telegram: %s", e)
+        log.warning("No se pudieron leer comandos de Telegram: %s", type(e).__name__)
         return []
 
 
@@ -194,7 +194,7 @@ def handle_updates(updates, allowed_chat_ids, handlers, now=None):
         chat_id = str((msg.get("chat") or {}).get("id", ""))
         if not chat_id or chat_id not in allowed:
             if chat_id:
-                log.info("Comando ignorado de un chat no autorizado (%s)", chat_id)
+                log.info("Comando ignorado de un chat no autorizado")
             continue
         cmd, args = parse_command(msg.get("text"))
         if cmd is None:
