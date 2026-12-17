@@ -489,25 +489,45 @@
       return `${label}: ${argentinaDate.format(timestamp)} (Argentina)`;
     }
 
+    function renderFreshness(payload, fetchFailed = false, now = Date.now()) {
+      const k = payload.kpis || {};
+      const quality = k.quality || payload.quality;
+      const unavailable = fetchFailed || quality === "error" || quality === "no_data";
+      const bymaStatus = {
+        partial: "Última consulta a BYMA: respuesta parcial",
+        no_data: "Última consulta a BYMA: sin tasas",
+        error: "Última consulta a BYMA: no se pudieron obtener tasas",
+      }[quality];
+      const checked = k.checked_at || payload.generated_at;
+      const checkedTime = checked ? Date.parse(checked) : NaN;
+      const parts = [marketDataLabel(k.updated_at, now, unavailable)];
+      if (Number.isFinite(checkedTime)) {
+        parts.push(`Última consulta registrada: ${argentinaDate.format(checkedTime)} (Argentina)`);
+      }
+      if (bymaStatus) parts.push(bymaStatus);
+      if (fetchFailed) parts.push("No se pudo actualizar el tablero; se muestran los últimos datos cargados");
+      document.getElementById("subtitle").textContent = parts.join(" · ");
+
+      const latest = k.updated_at ? Date.parse(k.updated_at) : NaN;
+      for (const term of ["1D", "7D", "30D"]) {
+        const rate = k[`last_${term.toLowerCase()}`] ?? payload.data?.last?.[term];
+        const asOf = k.as_of?.[term];
+        const carried = quality === "partial" && !!asOf && Date.parse(asOf) < latest;
+        document.getElementById(`asOf${term.toLowerCase()}`).textContent = rate == null
+          ? "Sin datos para este plazo"
+          : marketDataLabel(asOf, now, unavailable || carried);
+      }
+    }
+
     function render(payload) {
       document.getElementById("loading")?.remove();
+      const oldPeriod = document.querySelector("#aggPeriod button.on")?.dataset.v;
       buildLayoutSkeleton();
 
       const k = payload.kpis || {};
       const pctls = payload.pctls?.["1D"] || {};
       const band = bandMeta(k.band_1d);
 
-      // Un JSON viejo puede conservar calidad "ok" si la tarea no se ejecutó.
-      const now = Date.now();
-      const quality = k.quality || payload.quality;
-      const qualityTxt = {
-        partial: " · Última lectura parcial: faltó algún plazo",
-        no_data: " · Última lectura sin tasas",
-        error: " · Última lectura falló: BYMA no respondió",
-      }[quality] || "";
-      document.getElementById("subtitle").textContent =
-        `${marketDataLabel(k.updated_at, now, quality === "error" || quality === "no_data")} · Revisado: ${fmtDate(k.checked_at || payload.generated_at)}` +
-        `${qualityTxt} · Fuente: ${k.source || "—"} · Puntos 1D (60D): ${k.n_1d_60d ?? "—"}`;
       const obsTerms = k.observed_terms || {};
       const termNote = (t) => obsTerms[t] ? ` · plazo real ${obsTerms[t]} días` : "";
 
@@ -529,11 +549,7 @@
         return "Sin umbral de alerta";
       };
 
-      for (const term of ["1D", "7D", "30D"]) {
-        document.getElementById(`asOf${term.toLowerCase()}`).textContent =
-          lastOf(term) == null ? "Sin datos para este plazo" :
-            marketDataLabel(k.as_of?.[term], now, quality === "error" || quality === "no_data");
-      }
+      renderFreshness(payload);
 
       document.getElementById("kpi1d").textContent = fmtPct(lastOf("1D"));
       document.getElementById("kpi7d").textContent = fmtPct(lastOf("7D"));
@@ -581,8 +597,9 @@
         plotEvents(ev);
       }
 
-      let aggPeriod = "weekly";
+      let aggPeriod = oldPeriod === "monthly" ? "monthly" : "weekly";
       document.querySelectorAll("#aggPeriod button").forEach(btn => {
+        btn.classList.toggle("on", btn.dataset.v === aggPeriod);
         btn.addEventListener("click", () => {
           aggPeriod = btn.dataset.v;
           document.querySelectorAll("#aggPeriod button").forEach(b => b.classList.toggle("on", b === btn));
@@ -594,35 +611,60 @@
       rangeSel.addEventListener("change", rerenderCharts);
       modeSel.addEventListener("change", rerenderCharts);
 
+      document.getElementById("aggTitle").textContent = aggPeriod === "weekly" ? "semana" : "mes";
       rerenderCharts();
     }
 
-    async function boot() {
+    // No borres una lectura válida si una actualización del JSON falla.
+    const REFRESH_MS = 2 * 60 * 1000;
+    let lastPayload;
+    let lastText;
+    let lastFetchFailed = false;
+    let refreshing = false;
+
+    async function refresh() {
+      if (refreshing) return;
+      refreshing = true;
       try {
-        const res = await fetch(DATA_URL, { cache: "no-store" });
+        const res = await fetch(DATA_URL, { cache: "no-store", signal: AbortSignal.timeout(15000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const text = await res.text();
-        let payload;
-        try {
-          payload = JSON.parse(text);
-        } catch(parseErr) {
-          throw new Error("El archivo dashboard.json existe pero no es JSON válido: " + parseErr.message);
+        if (text !== lastText) {
+          const payload = JSON.parse(text);
+          if (!payload?.kpis || typeof payload.kpis !== "object" || Array.isArray(payload.kpis)) {
+            throw new Error("dashboard.json inválido");
+          }
+          render(payload);
+          lastPayload = payload;
+          lastText = text;
         }
-        if (!payload || typeof payload !== "object") {
-          throw new Error("dashboard.json vacío o inválido");
-        }
-        render(payload);
+        lastFetchFailed = false;
       } catch (e) {
-        console.error("boot error:", e);
-        // Mostrar estado "sin datos" en lugar de error duro
-        buildLayoutSkeleton();
-        document.getElementById("subtitle").textContent = "No se pudieron cargar los datos del tablero";
-        const footer = document.getElementById("footerLeft");
-        if (footer) footer.textContent = "⚠️ " + e.message;
+        console.error("dashboard refresh:", e);
+        lastFetchFailed = true;
+        if (!lastPayload) {
+          document.getElementById("loading")?.remove();
+          buildLayoutSkeleton();
+          document.getElementById("subtitle").textContent = "No se pudieron cargar los datos del tablero";
+        }
+      } finally {
+        if (lastPayload) renderFreshness(lastPayload, lastFetchFailed);
+        refreshing = false;
       }
     }
 
-    boot();
+    refresh();
+    setInterval(refresh, REFRESH_MS);
+    // La fecha puede vencer con la pestaña abierta, aun sin un archivo nuevo.
+    setInterval(() => {
+      if (lastPayload) renderFreshness(lastPayload, lastFetchFailed);
+    }, 15000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        if (lastPayload) renderFreshness(lastPayload, lastFetchFailed);
+        refresh();
+      }
+    });
   </script>
 </body>
 </html>
