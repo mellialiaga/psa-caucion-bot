@@ -651,6 +651,13 @@ def should_notify(band_1d, state, now=None):
     return False, "sin cambio de banda"
 
 
+DASHBOARD_URL = "https://mellialiaga.github.io/ars-repo-rate-alerts/"
+
+
+def with_dashboard(text):
+    return f'{text}\n\n📊 <a href="{DASHBOARD_URL}">Ver tablero de cauciones</a>'
+
+
 def broadcast(users, text_for_user, reply_markup=None, only=None):
     """
     Envía a cada usuario y devuelve {chat_id: True/False} con la confirmación
@@ -662,7 +669,7 @@ def broadcast(users, text_for_user, reply_markup=None, only=None):
         chat_id = str(user.get("chat_id", ""))
         if not chat_id or (only is not None and chat_id not in only):
             continue
-        ok = bool(send_telegram(TG_BOT_TOKEN, chat_id, text_for_user(user), reply_markup))
+        ok = bool(send_telegram(TG_BOT_TOKEN, chat_id, with_dashboard(text_for_user(user)), reply_markup))
         results[chat_id] = ok
         log.info("Telegram -> %s: %s", user.get("name", chat_id), "OK" if ok else "FAIL")
     return results
@@ -1088,15 +1095,15 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
             o = next((x for x in ops if x["tipo"] == tipo), None)
             if o:
                 comparables.append((o["nombre"], o["tna"], o["rend_30d"]))
-        return calculadora.format_calculo(monto, rates, costos(), plazos or TERMS,
-                                          _cuando(obs, now_iso), comparables)
+        return with_dashboard(calculadora.format_calculo(monto, rates, costos(), plazos or TERMS,
+                                                         _cuando(obs, now_iso), comparables))
 
     @comandos.con_chat
     def h_comparar(args, chat_id=None):
         if not bench:
-            return comparacion.format_comparison(cmp)
+            return with_dashboard(comparacion.format_comparison(cmp))
         monto = calculadora.monto_de_usuario(state, chat_id, users)
-        return comparacion.format_conviene(rates, bench, costos(), monto, _cuando(obs, now_iso))
+        return with_dashboard(comparacion.format_conviene(rates, bench, costos(), monto, _cuando(obs, now_iso)))
 
     def h_comision(args):
         if not args:
@@ -1150,16 +1157,16 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
         "sirvio": h_feedback("up"),
         "sirvió": h_feedback("up"),
         "sensibilidad": h_sens,
-        "tasa": lambda a: comandos.format_tasa(
+        "tasa": lambda a: with_dashboard(comandos.format_tasa(
             rates, band_1d, now_ar().strftime("%H:%M"),
             as_of={t: (to_ar(datetime.fromisoformat(o["timestamp"])) if o else None) for t, o in obs.items()},
-            current_iso=now_iso, observed_terms=observed_terms),
-        "resumen": lambda a: today_summary_text(rows, cmp) or "Todavía no hay datos de hoy.",
+            current_iso=now_iso, observed_terms=observed_terms)),
+        "resumen": lambda a: with_dashboard(today_summary_text(rows, cmp) or "Todavía no hay datos de hoy."),
         "comparar": h_comparar,
         "umbral": h_umbral,
         "umbrales": h_umbral,
-        "horarios": lambda a: oportunidad.format_horarios(rows, now_ar()),
-        "caucionar": lambda a: oportunidad.format_horarios(rows, now_ar()),
+        "horarios": lambda a: with_dashboard(oportunidad.format_horarios(rows, now_ar())),
+        "caucionar": lambda a: with_dashboard(oportunidad.format_horarios(rows, now_ar())),
         "ayuda": lambda a: comandos.HELP_TEXT,
         "help": lambda a: comandos.HELP_TEXT,
     }
