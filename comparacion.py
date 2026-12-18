@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from comun import now_utc, fmt_pct, label_days, load_json, now_utc_iso, write_json
+from comun import now_utc, fmt_pct, fmt_pts, label_days, load_json, now_utc_iso, write_json
 
 log = logging.getLogger("caucion")
 
@@ -365,7 +365,7 @@ def format_comparison(cmp, short=False):
             continue
         verdict = ""
         if row["vs_pf"] is not None:
-            verdict = " ✅ le gana al plazo fijo" if row["vs_pf"] > 0 else " ⚠️ rinde menos que el plazo fijo"
+            verdict = " supera el plazo fijo promedio en esta proyección" if row["vs_pf"] > 0 else " queda por debajo del plazo fijo promedio"
         line = f"<b>{row['term']}</b>: {fmt_pct(row['rend_30d'])} en 30 días{verdict}"
         lines.append(line)
         if not short and row["real"] is not None:
@@ -421,6 +421,28 @@ def opciones_30d(rates, bench, cfg=None):
     return out
 
 
+def format_summary_net(rates, bench, cfg):
+    """Versión breve del comparador para el resumen antes del cierre."""
+    import calculadora
+    opciones = opciones_30d(rates, bench, cfg)
+    cauciones = [o for o in opciones if o["tipo"] == "caucion"]
+    lines = ["<b>Proyección neta en 30 días</b> · solo plazos exactos con lectura reciente"]
+    pf = next((o for o in opciones if o["nombre"] == "Plazo fijo (promedio)"), None)
+    infl = (bench.get("inflacion") or {}).get("mensual")
+    for o in cauciones:
+        net = o["rend_30d"]
+        parts = [f"{o['nombre']}: {calculadora.fmt_pct_ar(net)} neto"]
+        if pf:
+            parts.append(f"{fmt_pts(net - pf['rend_30d'])} vs plazo fijo promedio")
+        if infl is not None and infl > -100:
+            real = ((1 + net / 100) / (1 + infl / 100) - 1) * 100
+            parts.append(f"{calculadora.fmt_pct_ar(real, signed=True)} real estimado")
+        lines.append(" · ".join(parts))
+    lines.extend([calculadora.describir_costos(cfg),
+                  "Proyección a tasa constante. Confirmá la tasa disponible en tu bróker."])
+    return "\n".join(lines)
+
+
 _ICONO = {"caucion": "📈", "plazo_fijo": "🏦", "billetera": "📱", "fondo": "💼"}
 
 
@@ -455,10 +477,10 @@ def format_conviene(rates, bench, cfg=None, monto=None, when=None):
         mejor_c, mejor_o = cauciones[0], otras[0]
         dif = mejor_c["rend_30d"] - mejor_o["rend_30d"]
         if dif > 0:
-            lines.append(f"✅ Conviene caucionar: {mejor_c['nombre']} le gana a "
+            lines.append(f"En esta proyección, {mejor_c['nombre']} le gana a "
                          f"{mejor_o['nombre']} por {calculadora.fmt_pct_ar(dif)} en el mes.")
         else:
-            lines.append(f"⚠️ Hoy rinde más {mejor_o['nombre']}: le saca "
+            lines.append(f"En esta proyección rinde más {mejor_o['nombre']}: le saca "
                          f"{calculadora.fmt_pct_ar(-dif)} en el mes a {mejor_c['nombre']}.")
     infl = ((bench or {}).get("inflacion") or {}).get("mensual")
     if infl is not None and cauciones:

@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import adaptativo
@@ -25,11 +26,14 @@ class DashboardLinkTests(unittest.TestCase):
         updates = [{"update_id": i, "message": {"chat": {"id": chat}, "text": command}}
                    for i, (chat, command) in enumerate(commands, start=1)]
         state = {}
-        with patch.object(bot.comandos, "fetch_updates", return_value=updates), \
+        now = datetime(2026, 12, 18, 19, 10, tzinfo=timezone.utc)
+        stamp = now.isoformat()
+        with patch.object(bot, "now_utc", return_value=now), \
+             patch.object(bot.comandos, "fetch_updates", return_value=updates), \
              patch.object(bot, "send_telegram", return_value=True) as send, \
              patch.object(bot.comparacion, "format_conviene", return_value="Comparación") as compare:
             bot.process_commands(state, [{"chat_id": "101"}, {"chat_id": "202"}],
-                                 {}, None, [], None, bench=bench)
+                                 {"1D": {"timestamp": stamp, "tna": 22}}, None, [], None, stamp, bench=bench)
         self.assertEqual(state["comisiones_por_chat"], {
             "101": {"broker": "bullmarket"}, "202": {"anual": 2.0},
         })

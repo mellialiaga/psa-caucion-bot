@@ -149,7 +149,7 @@ Three policies run side by side on each term. A term with a fixed threshold opts
 | `/calcular` · `/calcular 1.000.000` · `/calcular 2,5M 7D` | Net gain in pesos per term after broker fee, BYMA fees and VAT, plus the 30-day result when rolling the position |
 | `/monto` · `/monto 50.000.000` · `/monto borrar` | Save your amount for `/calcular` and `/comparar` (stored per chat in the encrypted state) |
 | `/comision` · `/comision bullmarket` · `/comision 1,5` · `/comision iol` · `/comision lista` · `/comision reset` | Set a fee profile per chat in encrypted state for `/calcular` and `/comparar` |
-| `/comparar` | Every option ranked by 30-day return: caución (net), time deposits, wallets, top money market funds, with a verdict and the real return against inflation |
+| `/comparar` | Every option ranked by 30-day return: caución (net), time deposits, wallets, top money market funds, with projected returns against inflation, not an execution quote |
 | `/dolar` · `/dolar salto 1,5` | Official, MEP, CCL and blue quotes with the gap to the official rate; change the jump alert threshold |
 | `/umbral` · `/umbral 1D 30` · `/umbral 7D baja 25` · `/umbral 30D auto` · `/umbral 30D off` · `/umbral reset` | Show or change the policy of each term |
 | `/sensibilidad` · `/sensibilidad reset` | Current `k` per term and feedback counts |
@@ -356,3 +356,17 @@ The code and project documentation are available under the [MIT License](LICENSE
 ---
 
 <sub>Built by [@mellialiaga](https://github.com/mellialiaga). Rates come from BYMA's public market data; time-deposit and inflation figures come from ArgentinaDatos. For information only, not financial advice.</sub>
+
+
+### Vigencia de tasas para decidir
+
+El tablero, `/comparar`, `/calcular` y el aviso de oportunidad no usan tasas
+guardadas como si fueran operables. La comparación toma lecturas de BYMA de
+la consulta vigente, de menos de 25 minutos, entre las 11:00 y las 17:00
+(Argentina, días de semana), y solo si el plazo observado coincide con el
+plazo solicitado. Por ejemplo, 3 días no se comparan como 1 día. Los datos
+anteriores siguen disponibles como referencia histórica. El resumen previo
+al cierre solo añade una proyección si hay tasas aptas, con el perfil de
+costos de cada chat (`/comision bullmarket` para Bull Market). La hora es la
+de observación por el bot: no garantiza una tasa ni reemplaza las puntas
+vigentes del bróker.

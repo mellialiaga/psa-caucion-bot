@@ -169,9 +169,9 @@ class TestFondosYBilleteras(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CUENTAS_REMUNERADAS": ""}):
             alto = comparacion.format_conviene({"1D": 35.0}, bench, CFG, monto=1_000_000)
             bajo = comparacion.format_conviene({"1D": 15.0}, bench, CFG)
-        self.assertIn("✅ Conviene caucionar", alto)
+        self.assertIn("En esta proyección,", alto)
         self.assertIn("$", alto)
-        self.assertIn("⚠️ Hoy rinde más", bajo)
+        self.assertIn("En esta proyección rinde más", bajo)
         self.assertIn("real", alto)
 
     def test_cache_viejo_sin_version_se_vuelve_a_bajar(self):

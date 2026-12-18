@@ -153,7 +153,7 @@ class TestComparacion(unittest.TestCase):
         self.assertAlmostEqual(r1["real"], 0.04, places=2)
         self.assertIsNone(cmp["rows"][2]["rend_30d"])
         text = comparacion.format_comparison(cmp)
-        self.assertIn("le gana al plazo fijo", text)
+        self.assertIn("supera el plazo fijo promedio", text)
         self.assertIn("dato 10/2026", text)
 
     def test_cache_and_fallback(self):
