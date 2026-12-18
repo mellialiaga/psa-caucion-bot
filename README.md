@@ -148,7 +148,7 @@ Three policies run side by side on each term. A term with a fixed threshold opts
 | `/resumen` | Today against the previous business day |
 | `/calcular` · `/calcular 1.000.000` · `/calcular 2,5M 7D` | Net gain in pesos per term after broker fee, BYMA fees and VAT, plus the 30-day result when rolling the position |
 | `/monto` · `/monto 50.000.000` · `/monto borrar` | Save your amount for `/calcular` and `/comparar` (stored per chat in the encrypted state) |
-| `/comision` · `/comision 1,5` · `/comision iol` · `/comision lista` · `/comision reset` | Show or set your broker's caución fee, by hand or from the ArgentinaDatos broker list |
+| `/comision` · `/comision bullmarket` · `/comision 1,5` · `/comision iol` · `/comision lista` · `/comision reset` | Set a fee profile per chat in encrypted state for `/calcular` and `/comparar` |
 | `/comparar` | Every option ranked by 30-day return: caución (net), time deposits, wallets, top money market funds, with a verdict and the real return against inflation |
 | `/dolar` · `/dolar salto 1,5` | Official, MEP, CCL and blue quotes with the gap to the official rate; change the jump alert threshold |
 | `/umbral` · `/umbral 1D 30` · `/umbral 7D baja 25` · `/umbral 30D auto` · `/umbral 30D off` · `/umbral reset` | Show or change the policy of each term |
@@ -283,6 +283,8 @@ Benchmarks come from [ArgentinaDatos](https://argentinadatos.com): the average 3
 | `CAUCION_BROKER` | *(empty)* | Take the fee from the ArgentinaDatos list instead, e.g. `iol`, `bullmarket`, `cocos` |
 | `CAUCION_DERECHO_MERCADO` / `CAUCION_GARANTIAS` | `0.045` / `0.045` | BYMA market fee and collateral fee, % per 90 days, prorated up to 90 days |
 | `CAUCION_IVA` | `21` | VAT on the fees |
+
+The dashboard starts in gross mode. Choose **Bull Market (referencia)** or **Otro bróker (manual)** to see net returns and compare them to the 30-day deposit and estimated inflation. Browser preferences stay on the device and are not synchronized to Telegram or exported in market data. The Bull Market preset uses a rounded 1% annual broker fee, 0.045% market fee per 90 days (no second guarantee charge), and 21% VAT. It is an estimate based on the [published broker price list](https://bullmarket.com.ar/aranceles/), not a statement of individual contract terms. Manual profiles model proportional fees only, not minimum fees or flat charges.
 
 BYMA fees follow its published table (*Derechos de mercado sobre operaciones*, reference 06: proportional to the term up to 90 days, on the future amount). Income tax is not included.
 

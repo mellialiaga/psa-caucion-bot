@@ -1061,8 +1061,8 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
 
     brokers = (bench or {}).get("brokers_caucion") or []
 
-    def costos():
-        return calculadora.config_costos(state, brokers)
+    def costos(chat_id=None):
+        return calculadora.config_costos(state, brokers, chat_id)
 
     @comandos.con_chat
     def h_monto(args, chat_id=None):
@@ -1095,7 +1095,7 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
             o = next((x for x in ops if x["tipo"] == tipo), None)
             if o:
                 comparables.append((o["nombre"], o["tna"], o["rend_30d"]))
-        return with_dashboard(calculadora.format_calculo(monto, rates, costos(), plazos or TERMS,
+        return with_dashboard(calculadora.format_calculo(monto, rates, costos(chat_id), plazos or TERMS,
                                                          _cuando(obs, now_iso), comparables))
 
     @comandos.con_chat
@@ -1103,16 +1103,19 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
         if not bench:
             return with_dashboard(comparacion.format_comparison(cmp))
         monto = calculadora.monto_de_usuario(state, chat_id, users)
-        return with_dashboard(comparacion.format_conviene(rates, bench, costos(), monto, _cuando(obs, now_iso)))
+        return with_dashboard(comparacion.format_conviene(rates, bench, costos(chat_id), monto, _cuando(obs, now_iso)))
 
-    def h_comision(args):
+    @comandos.con_chat
+    def h_comision(args, chat_id=None):
+        preferencias = state.setdefault("comisiones_por_chat", {})
+        clave = str(chat_id)
         if not args:
-            cfg = costos()
-            return calculadora.describir_costos(cfg) + "\n\nCambiala con /comision 1,5 o /comision iol (ver /comision lista)."
+            cfg = costos(chat_id)
+            return calculadora.describir_costos(cfg) + "\n\nCambiala con /comision bullmarket, /comision 1,5 o /comision iol (ver /comision lista)."
         a = args[0].lower()
         if a in ("reset", "borrar"):
-            state.pop("comision", None)
-            return "Listo, vuelvo a la comisión por defecto.\n\n" + calculadora.describir_costos(costos())
+            preferencias.pop(clave, None)
+            return "Listo, vuelvo a la configuración general.\n\n" + calculadora.describir_costos(costos(chat_id))
         if a == "lista":
             if not brokers:
                 return "Todavía no tengo la lista de brokers. Podés poner tu comisión a mano: /comision 1,5"
@@ -1125,18 +1128,21 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
                 iva = " + IVA" if b["iva_adicional"] else ""
                 lines.append(f"{b['nombre']} <code>{b['slug']}</code>: {calculadora.fmt_pct_ar(b['anual'])}{tope}{iva}")
             return "\n".join(lines)
+        if "".join(args).lower() in {"bull", "bullmarket", "bullmarketbrokers"}:
+            preferencias[clave] = {"broker": "bullmarket"}
+            return "Listo.\n\n" + calculadora.describir_costos(costos(chat_id))
         try:
             v = float(a.replace("%", "").replace(",", "."))
         except ValueError:
             b = calculadora.buscar_broker(brokers, " ".join(args))
             if not b:
                 return f"No encontré el broker «{' '.join(args)}». Mirá /comision lista o poné el % a mano: /comision 1,5"
-            state["comision"] = {"broker": b["slug"]}
-            return "Listo.\n\n" + calculadora.describir_costos(costos())
+            preferencias[clave] = {"broker": b["slug"]}
+            return "Listo.\n\n" + calculadora.describir_costos(costos(chat_id))
         if not 0 <= v <= 20:
             return "La comisión tiene que ser un % anual entre 0 y 20. Ejemplo: /comision 1,5"
-        state["comision"] = {"anual": v}
-        return "Listo.\n\n" + calculadora.describir_costos(costos())
+        preferencias[clave] = {"anual": v}
+        return "Listo.\n\n" + calculadora.describir_costos(costos(chat_id))
 
     def h_dolar(args):
         changed, err = dolar.apply_salto(args, state)

@@ -370,8 +370,7 @@ def format_comparison(cmp, short=False):
         lines.append(line)
         if not short and row["real"] is not None:
             lines.append(f"     real contra inflación: {fmt_pct(row['real'], signed=True)} mensual")
-    if not short:
-        lines += ["", "Rendimientos brutos, sin comisiones ni impuestos."]
+    lines += ["", "Rendimientos brutos. Para estimar con tu bróker: /comparar."]
     return "\n".join(lines)
 
 
@@ -466,7 +465,8 @@ def format_conviene(rates, bench, cfg=None, monto=None, when=None):
         real = ((1 + cauciones[0]["rend_30d"] / 100) / (1 + infl / 100) - 1) * 100
         lines.append(f"Inflación estimada {calculadora.fmt_pct_ar(infl)} mensual: "
                      f"la caución da {calculadora.fmt_pct_ar(real, signed=True)} real.")
-    notas = ["Caución neta de comisión y derechos BYMA (/comision para cambiar tu broker)."]
+    notas = [calculadora.describir_costos(cfg),
+             "Proyección a tasa constante; último tramo prorrateado. /comision para cambiar de bróker."]
     fci = (bench or {}).get("fci") or {}
     if fci.get("fecha"):
         f = fci["fecha"]

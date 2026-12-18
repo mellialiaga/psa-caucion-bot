@@ -93,7 +93,7 @@ def fmt_pct_ar(x, signed=False):
 
 # ── Configuración de costos ──────────────────────
 
-def config_costos(state=None, brokers=None):
+def config_costos(state=None, brokers=None, chat_id=None):
     """
     Costos vigentes. /comision guarda en el estado un número (% anual) o el
     nombre de un broker de la lista de ArgentinaDatos.
@@ -106,11 +106,17 @@ def config_costos(state=None, brokers=None):
         "iva_comision": True,
         "origen": "variable CAUCION_COMISION_ANUAL" if os.getenv("CAUCION_COMISION_ANUAL") else "valor por defecto",
     }
-    elegido = (state or {}).get("comision") or {}
+    state = state or {}
+    elegido = ((state.get("comisiones_por_chat") or {}).get(str(chat_id))
+               or state.get("comision") or {})
     broker = elegido.get("broker") or os.getenv("CAUCION_BROKER", "").strip().lower() or None
     if elegido.get("anual") is not None:
         cfg["comision_anual"] = float(elegido["anual"])
         cfg["origen"] = "la que elegiste con /comision"
+    elif _norm(broker) in {"bull", "bullmarket", "bullmarketbrokers"}:
+        cfg.update(comision_anual=1.0, derecho_mercado=0.045, garantias=0.0,
+                   iva=21.0, iva_comision=True, broker="Bull Market",
+                   origen="Bull Market, referencia colocadora")
     elif broker:
         fila = buscar_broker(brokers, broker)
         if fila:
@@ -245,7 +251,7 @@ def monto_de_usuario(state, chat_id, users=None):
 def describir_costos(cfg):
     iva = f" + IVA {cfg['iva']:g}%".replace(".", ",")
     com = fmt_pct_ar(cfg["comision_anual"])
-    byma = fmt_pct_ar(cfg["derecho_mercado"] + cfg["garantias"])
+    byma = f"{cfg['derecho_mercado'] + cfg['garantias']:g}%".replace(".", ",")
     return (f"Costos: comisión {com} anual ({cfg['origen']}), derechos BYMA {byma} "
             f"cada 90 días{iva}. Sin impuesto a las ganancias.")
 

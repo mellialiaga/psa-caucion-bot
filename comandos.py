@@ -25,7 +25,7 @@ HELP_TEXT = (
     "/tasa – tasas actuales de cada plazo\n"
     "/calcular 1.000.000 – cuánto ganás neto con ese monto (o con el de /monto)\n"
     "/monto 1.000.000 – guardar tu monto para /calcular y /comparar\n"
-    "/comision 1,5 o /comision iol – tu comisión de caución (/comision lista)\n"
+    "/comision bullmarket o /comision 1,5 – tu perfil de costos (/comision lista)\n"
     "/comparar – ¿conviene caucionar? vs plazo fijo, billeteras y fondos\n"
     "/dolar – oficial, MEP, CCL y blue (/dolar salto 2 cambia el aviso)\n"
     "/resumen – cómo viene el día contra ayer\n"
