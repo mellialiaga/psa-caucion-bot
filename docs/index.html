@@ -387,7 +387,7 @@
 
     const COMPARISON_PREF = "caucionar-comparacion-v1";
     const BULL_COSTS = {fee: 1, market: 0.045, vat: 21, feeVat: true};
-    let latestComparison;
+    let latestComparison, latestMarket, comparisonUnavailable = true;
     let comparisonPrefs = {};
     try { comparisonPrefs = JSON.parse(localStorage.getItem(COMPARISON_PREF) || "{}") || {}; }
     catch (_) { /* Site works if local storage is disabled. */ }
@@ -409,8 +409,25 @@
       return Number.isFinite(v) && v >= 0 && v <= max ? v : null;
     }
 
-    function renderComparison(cmp) {
+    function comparableRate(term, market, unavailable, now) {
+      if (unavailable || !["ok", "partial"].includes(market?.quality)) return false;
+      const days = Number(term.slice(0, -1));
+      const stamp = Date.parse(market.as_of?.[term]);
+      const local = new Date(now - 3 * 60 * 60 * 1000); // Argentina (UTC−03)
+      const asOfLocal = new Date(stamp - 3 * 60 * 60 * 1000);
+      return Number.isFinite(stamp) && stamp <= now && now - stamp < STALE_AFTER_MS
+        && local.toDateString() !== "Invalid Date"
+        && local.getUTCDay() >= 1 && local.getUTCDay() <= 5
+        && local.getUTCHours() >= 11 && local.getUTCHours() < 17
+        && local.toISOString().slice(0, 10) === asOfLocal.toISOString().slice(0, 10)
+        && (market.observed_terms?.[term] ?? days) === days
+        && Number.isFinite(market["last_" + term.toLowerCase()]);
+    }
+
+    function renderComparison(cmp, marketState = latestMarket, unavailable = comparisonUnavailable, now = Date.now()) {
       latestComparison = cmp;
+      latestMarket = marketState;
+      comparisonUnavailable = unavailable;
       const id = (name) => document.getElementById(name);
       const box = id("cmpBox"), profile = id("cmpProfile");
       const fee = id("cmpFee"), market = id("cmpMarket"), vat = id("cmpVat");
@@ -441,7 +458,8 @@
         box.textContent = "Ingresá los tres porcentajes (0 si el cargo no aplica). No mostramos neto hasta que estén completos.";
         return;
       }
-      if (!cmp?.rows?.length) { box.textContent = "Sin datos de comparación."; return; }
+      const noRates = "Sin tasas BYMA recientes para comparar plazos exactos. Consultá las puntas en tu bróker.";
+      if (!cmp?.rows?.length) { box.textContent = noRates; return; }
 
       const cls = (x) => x == null ? "" : x >= 0 ? "pos" : "neg";
       const sig = (x) => x == null ? "—" : (x >= 0 ? "+" : "") + x.toFixed(2);
@@ -452,7 +470,7 @@
       const rows = cmp.rows.map(r => {
         const term = /^(\d{1,2})D$/i.exec(r.term);
         const days = term ? Number(term[1]) : 0;
-        if (days < 1 || days > 30 || !Number.isFinite(r.tna)) return "";
+        if (days < 1 || days > 30 || !comparableRate(r.term, marketState, unavailable, now) || r.tna !== marketState["last_" + r.term.toLowerCase()]) return "";
         const gross = monthlyNet(r.tna, days, {fee: 0, market: 0, vat: 0});
         const net = costs ? monthlyNet(r.tna, days, costs) : null;
         const base = net ?? gross;
@@ -463,7 +481,7 @@
           <td class="${cls(vs)}">${vs == null ? "—" : sig(vs) + " pts"}</td>
           <td class="${cls(real)}">${fmtPct(real)}</td></tr>`;
       }).join("");
-      if (!rows) { box.textContent = "Sin tasas disponibles para comparar."; return; }
+      if (!rows) { box.textContent = noRates; return; }
       const basis = costs ? "neto" : "bruto";
       const feeNote = profile.value === "bull"
         ? '<a href="https://bullmarket.com.ar/aranceles/" target="_blank" rel="noopener noreferrer">Bull Market</a>: referencia sin mínimo, arancel anual aprox. 1%, derecho de mercado 0,045% cada 90 días e IVA 21%; confirmá tu tarifa.'
@@ -477,7 +495,7 @@
         <div class="hint" style="margin-top:10px; font-size:12px; line-height:1.5">
           Plazo fijo promedio 30d: ${fmtPct(pf)} · Inflación estimada: ${fmtPct(infl)}${inflRef}.<br>
           ${feeNote} Proyección a tasa constante, con costos en cada renovación y último tramo prorrateado.
-          No incluye impuestos sobre la ganancia. Referencias de plazo fijo e inflación: ArgentinaDatos.
+          Solo plazos exactos con lectura de la rueda y menos de 25 min. No incluye impuestos sobre la ganancia. Referencias de plazo fijo e inflación: ArgentinaDatos.
         </div>`;
     }
 
@@ -591,6 +609,7 @@
       if (fetchFailed) parts.push("No se pudo actualizar el tablero; se muestran los últimos datos cargados");
       document.getElementById("subtitle").textContent = parts.join(" · ");
 
+      renderComparison(payload.comparison, {...k, quality}, unavailable, now);
       const latest = k.updated_at ? Date.parse(k.updated_at) : NaN;
       for (const term of ["1D", "7D", "30D"]) {
         const rate = k[`last_${term.toLowerCase()}`] ?? payload.data?.last?.[term];
@@ -644,7 +663,7 @@
 
       document.getElementById("kpi7dHint").textContent = thrHint("7D") + termNote("7D");
       document.getElementById("kpi30dHint").textContent = thrHint("30D") + termNote("30D");
-      renderComparison(payload.comparison);
+
 
       document.getElementById("kpiBand").innerHTML =
         `<span class="badge"><span class="dot ${band.dot}"></span>${band.label}</span>`;

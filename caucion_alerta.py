@@ -37,6 +37,7 @@ import dolar
 import estado
 import oportunidad
 import resumen
+import vigencia
 import umbrales
 from comun import (
     ensure_dir,
@@ -685,7 +686,7 @@ def latest_rates_from_history(rows):
     return {t: (o["tna"] if o else None) for t, o in latest_observations(rows).items()}
 
 
-def send_daily_summary(state, users, rows, cmp, today=None):
+def send_daily_summary(state, users, rows, cmp, today=None, *, bench=None, decision=None):
     """
     Manda el resumen sólo a quien todavía no lo confirmó hoy. El día se da por
     cerrado (last_summary_date) recién cuando todos los destinatarios lo
@@ -700,7 +701,13 @@ def send_daily_summary(state, users, rows, cmp, today=None):
     if done.get("date") != today:
         done = {"date": today, "chats": []}
     targets = {str(u.get("chat_id")) for u in users if u.get("chat_id")} - set(done["chats"])
-    res = broadcast(users, lambda u: text, only=targets)
+    def for_user(user):
+        if not decision or not bench:
+            return text + ("\n\n" + vigencia.NO_CURRENT if decision == {} else "")
+        cfg = calculadora.config_costos(state, bench.get("brokers_caucion") or [], user.get("chat_id"))
+        return text + "\n\n" + comparacion.format_summary_net(decision, bench, cfg)
+
+    res = broadcast(users, for_user, only=targets)
     done["chats"] = sorted(set(done["chats"]) | {c for c, ok in res.items() if ok})
     state["summary_delivered"] = done
     pending = targets - set(done["chats"])
@@ -735,7 +742,8 @@ def send_source_outage_notice(state, users, rows, today):
 
 def today_summary_text(rows, cmp):
     today = now_ar().date().isoformat()
-    cmp_text = comparacion.format_comparison(cmp, short=True) if cmp else None
+    cmp_text = (comparacion.format_comparison(cmp, short=True) if cmp
+                else None)
     return resumen.build_summary(rows, TERMS, today, cmp_text)
 
 
@@ -875,7 +883,9 @@ def main():
     # la hora en que se observó (si BYMA no respondió, no se muestra como actual).
     known_obs = latest_observations(all_rows)
     known_rates = {t: (o["tna"] if o else None) for t, o in known_obs.items()}
-    cmp = comparacion.compare(known_rates, bench) if bench else None
+    decision_reading = now_iso if quality in MARKET_OK else None
+    eligible = vigencia.decision_rates(known_obs, observed_terms, decision_reading, now_utc())
+    cmp = comparacion.compare(eligible, bench) if bench and eligible else None
     # Dólar (DolarApi): para /dolar y el aviso de saltos.
     quotes = dolar.fetch_dolares() if dolar.DOLAR_ENABLED else {}
 
@@ -889,7 +899,7 @@ def main():
         # 1) Comandos pendientes (antes de las alertas, así /umbral ya cuenta).
         if COMMANDS_ENABLED:
             process_commands(state, users, known_obs, band_1d, all_rows, cmp, now_iso, observed_terms,
-                             bench=bench, quotes=quotes)
+                             bench=bench, quotes=quotes, market_usable=quality in MARKET_OK)
 
         if quality in MARKET_OK:
             # 2) Alerta por cambio de banda (comportamiento original).
@@ -944,7 +954,8 @@ def main():
             # 5) CAUCIONÁ YA: tasa alta y, por el patrón de horarios, sin
             #    chances de que mejore más tarde. Un aviso por plazo por día.
             if oportunidad.CAUCIONAR_ENABLED:
-                op_events, new_op, op_info = oportunidad.evaluar(rates, all_rows, state, now_ar())
+                op_rates = vigencia.decision_rates(known_obs, observed_terms, decision_reading, now_utc())
+                op_events, new_op, op_info = oportunidad.evaluar(op_rates, all_rows, state, now_ar())
                 log.info("CAUCIONÁ YA: %d aviso(s) | %s", len(op_events), op_info)
                 if op_events:
                     if delivered(broadcast(users, lambda u: oportunidad.format_caucionar(op_events, u.get("capital")))):
@@ -977,7 +988,8 @@ def main():
             if quality == "error":
                 send_source_outage_notice(state, users, all_rows, local.date().isoformat())
             elif quality in MARKET_OK:
-                send_daily_summary(state, users, all_rows, cmp)
+                summary_rates = vigencia.decision_rates(known_obs, observed_terms, now_iso, now_utc())
+                send_daily_summary(state, users, all_rows, None, bench=bench, decision=summary_rates)
 
         save_state(state)
 
@@ -1019,7 +1031,7 @@ def _cuando(obs, now_iso=None):
 
 
 def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observed_terms=None,
-                     bench=None, quotes=None):
+                     bench=None, quotes=None, market_usable=True):
     """
     obs: {plazo: {"tna", "timestamp"} | None}, la última observación de cada
     plazo. /tasa muestra la hora del dato cuando no es de esta corrida.
@@ -1061,6 +1073,9 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
 
     brokers = (bench or {}).get("brokers_caucion") or []
 
+    def decision():
+        return vigencia.decision_rates(obs, observed_terms, now_iso if market_usable else None, now_utc())
+
     def costos(chat_id=None):
         return calculadora.config_costos(state, brokers, chat_id)
 
@@ -1089,21 +1104,32 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
         monto = monto or calculadora.monto_de_usuario(state, chat_id, users)
         if not monto:
             return "¿Con cuánto? Ejemplo: /calcular 1.000.000 (o guardalo con /monto 1.000.000)."
+        exactas = decision()
+        pedidos = plazos or TERMS
+        if not any(t in exactas for t in pedidos):
+            return with_dashboard(vigencia.NO_CURRENT)
         ops = comparacion.opciones_30d({}, bench) if bench else []
         comparables = []
         for tipo in ("plazo_fijo", "billetera", "fondo"):
             o = next((x for x in ops if x["tipo"] == tipo), None)
             if o:
                 comparables.append((o["nombre"], o["tna"], o["rend_30d"]))
-        return with_dashboard(calculadora.format_calculo(monto, rates, costos(chat_id), plazos or TERMS,
-                                                         _cuando(obs, now_iso), comparables))
+        return with_dashboard(calculadora.format_calculo(monto, exactas, costos(chat_id), pedidos,
+                                                         _cuando({t: obs[t] for t in exactas}, now_iso), comparables))
 
     @comandos.con_chat
     def h_comparar(args, chat_id=None):
+        exactas = decision()
+        if not exactas:
+            return with_dashboard(vigencia.NO_CURRENT)
         if not bench:
-            return with_dashboard(comparacion.format_comparison(cmp))
+            return with_dashboard("No hay referencias de plazo fijo o inflación para comparar.")
         monto = calculadora.monto_de_usuario(state, chat_id, users)
-        return with_dashboard(comparacion.format_conviene(rates, bench, costos(chat_id), monto, _cuando(obs, now_iso)))
+        missing = [t for t in TERMS if t not in exactas]
+        omitted = "\n\nSin tasa reciente para el plazo exacto: " + ", ".join(missing) + "." if missing else ""
+        return with_dashboard(comparacion.format_conviene(
+            exactas, bench, costos(chat_id), monto,
+            _cuando({t: obs[t] for t in exactas}, now_iso)) + omitted)
 
     @comandos.con_chat
     def h_comision(args, chat_id=None):
@@ -1167,7 +1193,7 @@ def process_commands(state, users, obs, band_1d, rows, cmp, now_iso=None, observ
             rates, band_1d, now_ar().strftime("%H:%M"),
             as_of={t: (to_ar(datetime.fromisoformat(o["timestamp"])) if o else None) for t, o in obs.items()},
             current_iso=now_iso, observed_terms=observed_terms)),
-        "resumen": lambda a: with_dashboard(today_summary_text(rows, cmp) or "Todavía no hay datos de hoy."),
+        "resumen": lambda a: with_dashboard((today_summary_text(rows, None) or "Todavía no hay datos de hoy.") + "\n\nPara comparar con tasas recientes y tu comisión: /comparar."),
         "comparar": h_comparar,
         "umbral": h_umbral,
         "umbrales": h_umbral,
