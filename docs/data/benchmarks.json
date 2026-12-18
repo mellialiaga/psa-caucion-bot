@@ -1,8 +1,8 @@
 {
-  "fetched_at": "2026-12-17T17:35:24+00:00",
+  "fetched_at": "2026-12-18T14:10:20+00:00",
   "fuente": "ArgentinaDatos",
   "plazo_fijo": {
-    "tna_promedio": 20.91,
+    "tna_promedio": 20.93,
     "tna_max": 24.15,
     "entidad_max": "BANCO DE COMERCIO S.A.",
     "n_bancos": 33
@@ -12,171 +12,171 @@
     "fecha": "2026-11-30"
   },
   "fci": {
-    "fecha": "2026-12-16",
+    "fecha": "2026-12-17",
     "fondos": [
       {
+        "fondo": "Adcap Ahorro Pesos Fondo de Dinero - Clase G",
+        "tna": 23.2,
+        "patrimonio": 67422159467.69,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
         "fondo": "MAF Liquidez - Clase B",
-        "tna": 22.93,
-        "patrimonio": 55070633183.47,
+        "tna": 22.58,
+        "patrimonio": 54226251832.5,
         "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Vinci Compass Liquidez - Clase F",
-        "tna": 22.29,
-        "patrimonio": 50860440027.61,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Fundcorp Liquidez - Clase C",
-        "tna": 22.09,
-        "patrimonio": 51411900503.9,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Pellegrini Renta Pesos - Clase B",
-        "tna": 21.94,
-        "patrimonio": 2407181589971.67,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Adcap Ahorro Pesos Fondo de Dinero - Clase C",
-        "tna": 21.73,
-        "patrimonio": 343520108213.33,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Champaquí Fondo Inmediato Plus - Clase D",
-        "tna": 21.52,
-        "patrimonio": 52266734158.25,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Pellegrini Renta Pesos - Clase A",
-        "tna": 21.45,
-        "patrimonio": 158043143586.53,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Lombard Renta en Pesos - Clase B",
-        "tna": 21.44,
-        "patrimonio": 1686665189670.19,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Premier Renta CP en Pesos - Clase C",
-        "tna": 21.43,
-        "patrimonio": 789037336603.1,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Adcap Ahorro Pesos Fondo de Dinero - Clase B",
-        "tna": 21.42,
-        "patrimonio": 383792702734.47,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Chaco FCI Money Market - Clase B",
-        "tna": 21.41,
-        "patrimonio": 68111817929.23,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Fundcorp Liquidez - Clase B",
-        "tna": 21.34,
-        "patrimonio": 123429065225.04,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "SBS Ahorro Pesos - Clase D",
-        "tna": 21.32,
-        "patrimonio": 94733477338.87,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Pellegrini Liquidez Pesos - Clase C",
-        "tna": 21.31,
-        "patrimonio": 214788735684.49,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "MAF Money Market - Clase B",
-        "tna": 21.29,
-        "patrimonio": 146127582025.95,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Champaquí Fondo Inmediato Plus - Clase B",
-        "tna": 21.25,
-        "patrimonio": 128959259445.69,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Super Ahorro Plus - Clase B",
-        "tna": 21.24,
-        "patrimonio": 160311112254.28,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Super Ahorro Plus - Clase H",
-        "tna": 21.24,
-        "patrimonio": 107118586625.25,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
-        "fondo": "Unico Liquidez Pesos - Clase E",
-        "tna": 21.18,
-        "patrimonio": 164704169760.52,
-        "dias": 1,
-        "fecha": "2026-12-16"
+        "fecha": "2026-12-17"
       },
       {
         "fondo": "Schroder Liquidez - Clase C",
-        "tna": 21.17,
-        "patrimonio": 51833208539.82,
+        "tna": 22.05,
+        "patrimonio": 51864502414.51,
         "dias": 1,
-        "fecha": "2026-12-16"
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Pellegrini Renta Pesos - Clase B",
+        "tna": 21.83,
+        "patrimonio": 2369408447828.95,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Adcap Ahorro Pesos Fondo de Dinero - Clase C",
+        "tna": 21.66,
+        "patrimonio": 297759497818.6,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Fundcorp Liquidez - Clase C",
+        "tna": 21.58,
+        "patrimonio": 58019968329.85,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Premier Renta CP en Pesos - Clase C",
+        "tna": 21.5,
+        "patrimonio": 774688865215.57,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Lombard Renta en Pesos - Clase B",
+        "tna": 21.4,
+        "patrimonio": 1703765018806.57,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Pellegrini Liquidez Pesos - Clase C",
+        "tna": 21.39,
+        "patrimonio": 219511606247.55,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Schroder Liquidez - Clase B",
+        "tna": 21.38,
+        "patrimonio": 150486587474.73,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Adcap Ahorro Pesos Fondo de Dinero - Clase B",
+        "tna": 21.35,
+        "patrimonio": 347276579149.88,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Pellegrini Renta Pesos - Clase A",
+        "tna": 21.34,
+        "patrimonio": 158969458962.76,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Champaquí Fondo Inmediato Plus - Clase D",
+        "tna": 21.3,
+        "patrimonio": 52643120720.02,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "BAVSA Ahorro - Clase B",
+        "tna": 21.27,
+        "patrimonio": 76608905777.71,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "SBS Ahorro Pesos - Clase D",
+        "tna": 21.22,
+        "patrimonio": 85688760813.17,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Chaco FCI Money Market - Clase B",
+        "tna": 21.19,
+        "patrimonio": 71341992781.61,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Champaquí Fondo Inmediato Plus - Clase B",
+        "tna": 21.03,
+        "patrimonio": 131196780522.79,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "IAM Ahorro Pesos - Clase B",
+        "tna": 20.93,
+        "patrimonio": 706024277998.54,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "MAF Money Market - Clase B",
+        "tna": 20.92,
+        "patrimonio": 142077596017.39,
+        "dias": 1,
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Fundcorp Liquidez - Clase B",
+        "tna": 20.83,
+        "patrimonio": 133775844453.79,
+        "dias": 1,
+        "fecha": "2026-12-17"
       }
     ],
     "min_patrimonio": 50000000000.0,
     "fondos_todos": [
       {
-        "fondo": "Ualintec Ahorro Pesos - Clase A",
-        "tna": 20.19,
-        "patrimonio": 166232684488.58,
-        "dias": 1,
-        "fecha": "2026-12-16"
-      },
-      {
         "fondo": "Delta Pesos - Clase X",
-        "tna": 19.88,
-        "patrimonio": 395787316407.54,
+        "tna": 19.89,
+        "patrimonio": 398992146829.12,
         "dias": 1,
-        "fecha": "2026-12-16"
+        "fecha": "2026-12-17"
       },
       {
         "fondo": "Mercado Fondo - Clase A",
-        "tna": 19.75,
-        "patrimonio": 9283945107049.85,
+        "tna": 19.72,
+        "patrimonio": 9424639143123.74,
         "dias": 1,
-        "fecha": "2026-12-16"
+        "fecha": "2026-12-17"
+      },
+      {
+        "fondo": "Ualintec Ahorro Pesos - Clase A",
+        "tna": 18.63,
+        "patrimonio": 167295830216.14,
+        "dias": 1,
+        "fecha": "2026-12-17"
       }
     ]
   },
