@@ -270,7 +270,20 @@
             <span class="dot" style="background: var(--green)"></span>
             ¿Conviene? Caución vs plazo fijo e inflación (30 días)
           </div>
-          <div id="cmpBox">Sin datos de comparación.</div>
+          <label for="cmpProfile">Costos de la caución</label>
+          <select id="cmpProfile">
+            <option value="gross">Sin descontar costos</option>
+            <option value="bull">Bull Market (referencia)</option>
+            <option value="custom">Otro bróker (manual)</option>
+          </select>
+          <fieldset id="cmpCustom" hidden style="margin: 8px 0; min-width: 0;">
+            <legend>Costos en % (se guardan solo en este navegador)</legend>
+            <label>Arancel anual <input id="cmpFee" inputmode="decimal" size="6"></label>
+            <label>Derechos y garantías cada 90 días <input id="cmpMarket" inputmode="decimal" size="6"></label>
+            <label>IVA <input id="cmpVat" inputmode="decimal" size="6"></label>
+            <label><input id="cmpFeeVat" type="checkbox" checked> El arancel no incluye IVA</label>
+          </fieldset>
+          <div id="cmpBox" aria-live="polite">Sin datos de comparación.</div>
         </div>
 
         <div class="card span-12">
@@ -372,29 +385,99 @@
         { displayModeBar: false, responsive: true });
     }
 
+    const COMPARISON_PREF = "caucionar-comparacion-v1";
+    const BULL_COSTS = {fee: 1, market: 0.045, vat: 21, feeVat: true};
+    let latestComparison;
+    let comparisonPrefs = {};
+    try { comparisonPrefs = JSON.parse(localStorage.getItem(COMPARISON_PREF) || "{}") || {}; }
+    catch (_) { /* Site works if local storage is disabled. */ }
+
+    function monthlyNet(tna, days, costs) {
+      const grossPerTerm = tna / 100 * days / 365;
+      const fee = costs.fee / 100 * days / 365;
+      const market = costs.market / 100 * Math.min(days, 90) / 90;
+      const vat = (market + (costs.feeVat ? fee : 0)) * costs.vat / 100;
+      const perTerm = grossPerTerm - (1 + grossPerTerm) * (fee + market + vat);
+      const fullTerms = Math.floor(30 / days);
+      return ((1 + perTerm) ** fullTerms * (1 + perTerm * (30 % days) / days) - 1) * 100;
+    }
+
+    function parseCost(el, max) {
+      const raw = el.value.trim().replace(",", ".");
+      if (!/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(raw)) return null;
+      const v = Number(raw);
+      return Number.isFinite(v) && v >= 0 && v <= max ? v : null;
+    }
+
     function renderComparison(cmp) {
-      const box = document.getElementById("cmpBox");
-      if (!cmp || !cmp.rows || !cmp.rows.length) return;
-      const cls = (x) => x === null || x === undefined ? "" : (x >= 0 ? "pos" : "neg");
-      const sig = (x) => x === null || x === undefined ? "—" : `${x >= 0 ? "+" : ""}${Number(x).toFixed(2)}`;
-      const rows = cmp.rows.filter(r => r.rend_30d !== null).map(r => `
-        <tr>
-          <td><b>${r.term}</b> <span style="color:var(--muted2)">${fmtPct(r.tna)} TNA</span></td>
-          <td>${fmtPct(r.rend_30d)}</td>
-          <td class="${cls(r.vs_pf)}">${sig(r.vs_pf)} pts</td>
-          <td class="${cls(r.real)}">${sig(r.real)}%</td>
-        </tr>`).join("");
-      const inflRef = (cmp.inflacion_fecha && cmp.inflacion_fecha !== "manual")
-        ? ` (dato ${cmp.inflacion_fecha.slice(5,7)}/${cmp.inflacion_fecha.slice(0,4)})` : "";
+      latestComparison = cmp;
+      const id = (name) => document.getElementById(name);
+      const box = id("cmpBox"), profile = id("cmpProfile");
+      const fee = id("cmpFee"), market = id("cmpMarket"), vat = id("cmpVat");
+      const feeVat = id("cmpFeeVat");
+      if (!profile.dataset.wired) {
+        const prefs = comparisonPrefs;
+        if (["gross", "bull", "custom"].includes(prefs.profile)) profile.value = prefs.profile;
+        fee.value = prefs.fee ?? "";
+        market.value = prefs.market ?? "";
+        vat.value = prefs.vat ?? "";
+        feeVat.checked = prefs.feeVat !== false;
+        [profile, fee, market, vat, feeVat].forEach(el => el.addEventListener("change", () => {
+          comparisonPrefs = {profile: profile.value, fee: fee.value, market: market.value,
+            vat: vat.value, feeVat: feeVat.checked};
+          try { localStorage.setItem(COMPARISON_PREF, JSON.stringify(comparisonPrefs)); }
+          catch (_) { /* Keep the in-memory choice. */ }
+          renderComparison(latestComparison);
+        }));
+        profile.dataset.wired = "1";
+      }
+
+      const custom = profile.value === "custom";
+      id("cmpCustom").hidden = !custom;
+      const costs = profile.value === "bull" ? BULL_COSTS : custom
+        ? {fee: parseCost(fee, 100), market: parseCost(market, 10), vat: parseCost(vat, 100), feeVat: feeVat.checked}
+        : null;
+      if (custom && [costs.fee, costs.market, costs.vat].includes(null)) {
+        box.textContent = "Ingresá los tres porcentajes (0 si el cargo no aplica). No mostramos neto hasta que estén completos.";
+        return;
+      }
+      if (!cmp?.rows?.length) { box.textContent = "Sin datos de comparación."; return; }
+
+      const cls = (x) => x == null ? "" : x >= 0 ? "pos" : "neg";
+      const sig = (x) => x == null ? "—" : (x >= 0 ? "+" : "") + x.toFixed(2);
+      const pf = Number.isFinite(cmp.plazo_fijo_tna) ? cmp.plazo_fijo_tna * 30 / 365 : null;
+      const infl = Number.isFinite(cmp.inflacion_mensual) && cmp.inflacion_mensual > -100 ? cmp.inflacion_mensual : null;
+      const inflRef = /^\d{4}-\d{2}/.test(cmp.inflacion_fecha || "")
+        ? " (dato " + cmp.inflacion_fecha.slice(5, 7) + "/" + cmp.inflacion_fecha.slice(0, 4) + ")" : "";
+      const rows = cmp.rows.map(r => {
+        const term = /^(\d{1,2})D$/i.exec(r.term);
+        const days = term ? Number(term[1]) : 0;
+        if (days < 1 || days > 30 || !Number.isFinite(r.tna)) return "";
+        const gross = monthlyNet(r.tna, days, {fee: 0, market: 0, vat: 0});
+        const net = costs ? monthlyNet(r.tna, days, costs) : null;
+        const base = net ?? gross;
+        const vs = pf == null ? null : base - pf;
+        const real = infl == null ? null : ((1 + base / 100) / (1 + infl / 100) - 1) * 100;
+        return `<tr><td><b>${days}D</b> ${fmtPct(r.tna)} TNA</td>
+          <td>${fmtPct(gross)}</td>${costs ? "<td>" + fmtPct(net) + "</td>" : ""}
+          <td class="${cls(vs)}">${vs == null ? "—" : sig(vs) + " pts"}</td>
+          <td class="${cls(real)}">${fmtPct(real)}</td></tr>`;
+      }).join("");
+      if (!rows) { box.textContent = "Sin tasas disponibles para comparar."; return; }
+      const basis = costs ? "neto" : "bruto";
+      const feeNote = profile.value === "bull"
+        ? '<a href="https://bullmarket.com.ar/aranceles/" target="_blank" rel="noopener noreferrer">Bull Market</a>: referencia sin mínimo, arancel anual aprox. 1%, derecho de mercado 0,045% cada 90 días e IVA 21%; confirmá tu tarifa.'
+        : custom ? "Neto de los costos ingresados; no contempla cargos fijos ni mínimos." : "Bruto, sin descontar cargos.";
       box.innerHTML = `
-        <table class="cmp">
-          <tr><th>Plazo</th><th>Rinde en 30 días</th><th>vs plazo fijo</th><th>Real vs inflación</th></tr>
+        <div style="overflow-x:auto"><table class="cmp">
+          <tr><th>Plazo</th><th>Bruto 30d</th>${costs ? "<th>Neto 30d</th>" : ""}
+          <th>${basis} vs plazo fijo</th><th>${basis} real</th></tr>
           ${rows}
-        </table>
-        <div class="hint" style="margin-top:10px; color:var(--muted2); font-size:12px; line-height:1.5">
-          Plazo fijo 30d: ${fmtPct(cmp.plazo_fijo_tna)} TNA promedio (${fmtPct(cmp.plazo_fijo_30d)} en el mes) ·
-          Inflación estimada: ${fmtPct(cmp.inflacion_mensual)} mensual${inflRef}.<br>
-          Rendimientos brutos renovando al mismo plazo, sin comisiones ni impuestos. Fuente: ArgentinaDatos.
+        </table></div>
+        <div class="hint" style="margin-top:10px; font-size:12px; line-height:1.5">
+          Plazo fijo promedio 30d: ${fmtPct(pf)} · Inflación estimada: ${fmtPct(infl)}${inflRef}.<br>
+          ${feeNote} Proyección a tasa constante, con costos en cada renovación y último tramo prorrateado.
+          No incluye impuestos sobre la ganancia. Referencias de plazo fijo e inflación: ArgentinaDatos.
         </div>`;
     }
 
