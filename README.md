@@ -1,6 +1,10 @@
-# ARS Repo Rate Alerts
+# CauciónAR · ARS Repo Rate Alerts
 
 **Track Argentine peso repo rates (*cauciones bursátiles*) on BYMA. Explore the public dashboard or try the Python monitor locally with synthetic data. Telegram alerts are optional.**
+
+**[Ver el tablero público ↗](https://mellialiaga.github.io/ars-repo-rate-alerts/)** · **[Probar la demo sin credenciales ↓](#quick-start-no-credentials)** · **[Cómo contribuir](CONTRIBUTING.md)**
+
+El tablero muestra tasas de cauciones en pesos por plazo y la hora de la última lectura disponible. La demo usa datos ficticios: podés probarla sin un bróker, un bot de Telegram ni claves de API.
 
 [![Update dashboard](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/scheduled-update.yml/badge.svg)](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/scheduled-update.yml)
 [![Tests](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/tests.yml/badge.svg)](https://github.com/mellialiaga/ars-repo-rate-alerts/actions/workflows/tests.yml)
